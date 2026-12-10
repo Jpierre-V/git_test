@@ -155,7 +155,7 @@ Rule 6 of the brief: keep the owner's ideas unless the evidence says otherwise, 
 
 Power rule: with three GPUs busy, cap each V100 at 200 W and the RTX 3080 at 220 W (14.3). (detail: 80-red-team.md O8)
 
-**Pinned V100 software stack (as of 2026-12-10):** NVIDIA driver 580.x with proprietary kernel modules; CUDA toolkit 12.8 (to build llama.cpp); Python 3.12; PyTorch 2.14.1+cu126 (the last line with V100 support); transformers 5.27.0; PEFT 0.22.0; TRL 1.20.0; bitsandbytes 0.50.2; llama.cpp b13132 or newer. Keep an offline copy of every package. (detail: 60-compute.md R2, R3)
+**Pinned V100 software stack (as of 2026-12-10):** NVIDIA driver 580.x with proprietary kernel modules; CUDA toolkit 12.8 (to build llama.cpp); Python 3.12; PyTorch 2.14.1+cu126 (the last line with V100 support); transformers 5.27.0; PEFT 0.22.0; TRL 1.20.0; bitsandbytes 0.50.2; llama.cpp b13132 or newer. Keep an offline copy of every package. All three GPUs share this one driver; if a later tool needs a newer driver than 580, the RTX 3080 moves to the always-on PC. (detail: 60-compute.md R2, R3; 80-red-team.md F4)
 
 **Three load-time rules for Volta** (the V100's chip generation):
 1. Every model load passes `float16` explicitly. The model's own config says bf16, which is slow or breaks on a V100.
@@ -455,7 +455,7 @@ Limit, stated plainly: a short bake is itself a stand-in for the full bake [infe
 
 ### 8.3 Teacher
 
-- **Default: prompt-Mei on the same base, 4 answers per prompt, program checks plus a veto judge.** It is exactly what evolution scored, it is local, and there is no licence question.
+- **Default: prompt-Mei on the same base, served from the same 4-bit file the exam used, 4 answers per prompt, program checks plus a veto judge.** It is exactly what evolution scored, it is local, and there is no licence question.
 - **Tested once:** the same genome on a local 27B as teacher (7.6).
 - **No cloud model writes training data.** (detail: 30-training.md R4, 70-ethics-safety.md F6)
 
