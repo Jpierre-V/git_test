@@ -122,20 +122,25 @@ Notes on the extra DPO terms (read from the fork source):
 **The words**
 - **fp16 / bf16** - two ways to store a number in 16 bits. fp16 keeps more digits but tops out at about 65,504; bf16 keeps fewer digits but has the same huge range as 32-bit. Volta cards only accelerate fp16. [inferred from the hardware brief]
 - **Mixed precision (autocast)** - run most of the maths in 16-bit for speed and memory, keep sensitive parts in 32-bit.
-- **Loss scaling (GradScaler)** - in fp16, very small gradient values round to zero. The scaler multiplies the loss by a large number before the backward pass so the gradients stay representable, divides them back before the weight update, and skips the step and lowers the multiplier if it sees an infinity or NaN ("not a number"). bf16 does not need this. [verified: PyTorch AMP docs host not reachable today; description is standard and consistent with the TRL source comment above - treat as inferred]
-- **The fp16 failure mode** - an activation inside the network exceeds 65,504, becomes infinity, and the output turns into NaN. Loss scaling does not fix this; it is about the forward pass, not gradients. [inferred]
+- **Loss scaling (GradScaler)** - in fp16, very small gradient values "flush to zero (underflow), so the update for the corresponding parameters will be lost". The scaler multiplies the loss by a large factor (starts at 65,536) before the backward pass so gradients stay representable, divides them back before the weight update, and if it finds an infinity or NaN ("not a number") it skips that optimizer step and halves the factor; after 2,000 clean steps it doubles it again. bf16 training "only uses autocast" and needs no scaler. [verified: https://github.com/pytorch/pytorch/blob/v2.14.1/docs/source/amp.md lines 34-39 and 125-140; https://github.com/pytorch/pytorch/blob/v2.14.1/torch/amp/grad_scaler.py lines 89-129]
+- **What to watch** - a few skipped steps at the start are normal ("often causes infs/NaNs ... for the first few iterations"). A scale factor that keeps shrinking, or many skipped steps, means trouble. [verified: `grad_scaler.py` lines 96-103; inferred]
+- **The fp16 failure mode the scaler cannot fix** - a value inside the network's forward pass exceeds fp16's maximum of 65,504, becomes infinity, and the output turns into NaN. That is a model-architecture problem, not a gradient problem. [verified: `amp.md` line 140 for the 65504 limit; inferred]
 
 **Evidence on fp16 overflow by model family**
 - Gemma 3: Transformers issue "Gemma 3 is broken with fp16" (opened 2025-03-19, closed as stale 2025-04-27). A maintainer replied that "bfloat16 is the new standard for model training, and float16 is increasingly a legacy format". [verified: https://github.com/huggingface/transformers/issues/36822]
 - Gemma 4 31B / 26B: the vision tower overflowed in fp16 in vLLM; fixed in vLLM v0.22.0, issue closed 2026-12-09. [verified: https://github.com/vllm-project/vllm/issues/40290]
-- Qwen3.5 family: no NaN report found today. Its config declares `dtype: bfloat16` and a separate `mamba_ssm_dtype: float32`, so the authors themselves run part of the linear-attention maths in 32-bit. fp16 behaviour is [unknown] until a smoke test is run on the real cards. [verified: https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/config.json]
+- Qwen3.5 family: no NaN bug report found today. Its config declares `dtype: bfloat16` and a separate `mamba_ssm_dtype: float32`. [verified: https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/config.json]
+- The Transformers code for this architecture already contains fp16 guards: the Gated DeltaNet layer has the comment "If the model is loaded in fp16, without the .float() here, A might be -inf", and the norm layers, the attention softmax and the gate activation are computed in 32-bit and cast back. So fp16 loading was considered by the implementers, which is encouraging, but that is inference-level care, not a training guarantee. Training in fp16 on real Volta cards is still [unknown] until a smoke test. [verified: https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3_5/modeling_qwen3_5.py lines 201-210, 650-651, 926-931, read 2026-12-10 at version 5.28.0.dev0]
+- The same file loads optional fast kernels for the linear-attention maths from the Hub ("fla", "causal_conv1d") "with fallback" to plain PyTorch. Whether those kernels are built for compute capability 7.0 is [unknown]; the plain-PyTorch fallback should work anywhere but may be slower. [verified: same file lines 225-333; inferred]
+- It declares `_supports_sdpa = True`, so the standard PyTorch attention path (no FlashAttention) is available. [verified: same file line 1000]
+- The classic PEFT fp16 trap: "ValueError: Attempting to unscale FP16 gradients" happens when trainable weights themselves are fp16. "When using AMP, trainable weights should never use fp16." Since PEFT 0.12 adapter weights are automatically kept in 32-bit, which avoids it. [verified: https://github.com/huggingface/peft/blob/main/docs/source/developer_guides/troubleshooting.md lines 44-81]
 - General direction: model authors now develop and test in bf16; fp16 is the untested path for every 2026 model. [inferred]
 
 **What still runs on compute capability 7.0 (as of 2026-12-10)**
 - **PyTorch:** 2.15.0 (2026-10-28) ships only CUDA 13 builds and its notes say Volta "should stay on 2.14". PyTorch 2.11 (2026-03-23) had already removed Volta from the CUDA 12.8/12.9 builds, pointing to "the CUDA 12.6 builds, which continue to include Volta support". Last Volta-capable line: **2.14.x with cu126** (2.14.1 released 2026-09-30). [verified: https://github.com/pytorch/pytorch/releases/tag/v2.15.0 ; https://github.com/pytorch/pytorch/releases/tag/v2.11.0 ; https://github.com/pytorch/pytorch/issues/190385]
 - **bitsandbytes** (the 4-bit loader used for QLoRA): README states NVIDIA minimum SM60, SM75+ recommended; needs PyTorch 2.6+. Volta is SM70, so it is supported but not in the recommended tier. [verified: https://raw.githubusercontent.com/bitsandbytes-foundation/bitsandbytes/main/README.md]
 - **TRL 1.20.0 / PEFT >= 0.18:** pure Python on top of PyTorch; minimum torch 2.6. No GPU-generation requirement is stated. Works with torch 2.14 by version range. [verified: TRL `pyproject.toml`; inferred for sm_70]
-- **Transformers:** Qwen3.8-27B's config was written by transformers 5.8.0.dev0, so a v5 release is needed for the `qwen3_5` architecture. Whether the latest v5 supports torch 2.14: [unknown - A6 pins].
+- **Transformers:** Qwen3.8-27B's config was written by transformers 5.8.0.dev0, so a v5 release is needed for the `qwen3_5` architecture. Transformers `main` is 5.28.0.dev0 and its `setup.py` asks for `torch>=2.6`, so torch 2.14 is inside the allowed range today. [verified: https://github.com/huggingface/transformers/blob/main/setup.py] A6 pins the exact versions.
 - **Unsloth:** README advertises multi-GPU and current Qwen/Gemma models; its `pyproject.toml` caps `trl<=1.20.0` and `transformers<=5.18.0`. I found no statement about compute capability 7.0 (docs host blocked). Volta support: [unknown]. [verified: https://raw.githubusercontent.com/unslothai/unsloth/main/README.md ; https://raw.githubusercontent.com/unslothai/unsloth/main/pyproject.toml]
 - **FlashAttention 2:** not usable on Volta (hardware brief). TRL features that need it (`padding_free`) are off the table. [verified: `dpo_config.py`; brief]
 - **OCT's own trainer (OpenRLHF fork):** bf16-only, as shown in F1. It does not run on Volta without code changes.
@@ -161,7 +166,7 @@ Notes on the extra DPO terms (read from the fork source):
 
 **The Qwen3.5 architecture is not a classic transformer - this changes the LoRA recipe**
 - Each block of 4 layers is 3 x "Gated DeltaNet" (a linear-attention layer, a cheaper cousin of attention) + 1 x ordinary gated attention. For the 9B: 8 x (3 + 1) = 32 layers. [verified: https://huggingface.co/Qwen/Qwen3.5-9B model card and `config.json`]
-- Module names in the weights file: ordinary attention `self_attn.{q_proj,k_proj,v_proj,o_proj}` exists only in every 4th layer; the other three have `linear_attn.{in_proj_qkv,in_proj_z,out_proj}`; every layer has `mlp.{gate_proj,up_proj,down_proj}`. [verified: safetensors header of Qwen/Qwen3.5-9B read through the Hub API]
+- Module names in the weights file: ordinary attention `self_attn.{q_proj,k_proj,v_proj,o_proj}` exists only in every 4th layer; the other three have `linear_attn.{in_proj_qkv,in_proj_z,out_proj}` plus two tiny gate layers `in_proj_a` and `in_proj_b` and a small convolution; every layer has `mlp.{gate_proj,up_proj,down_proj}`. [verified: safetensors header of Qwen/Qwen3.5-9B read through the Hub API; https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3_5/modeling_qwen3_5.py lines 552-596]
 - The checkpoint also contains a vision tower (`model.visual.*`, 27 blocks) and a multi-token-prediction head (`mtp.*`). [verified: same]
 - **Consequences:** (a) the classic "q/k/v/o" LoRA target list touches only 8 of 32 layers; (b) OCT's `all-linear` default would also put adapters on the vision tower and the MTP head, which a text persona does not need. [inferred]
 - The model class is `Qwen3_5ForConditionalGeneration` (a multimodal class), not a plain causal-LM class. TRL's DPO docs say "Only causal language models are supported" for PEFT models but the trainer also has a vision-language path. Whether TRL 1.20 DPO accepts this class without friction: [unknown - first smoke test].
@@ -181,11 +186,226 @@ Notes on the extra DPO terms (read from the fork source):
 - TRL's own advice when one model per GPU does not fit: DeepSpeed. [verified: `distributing_training.md` line 38] DeepSpeed's fp16 path on current versions was not tested or read today: [unknown].
 - **NVLink** (the bridge between the two V100s) speeds up card-to-card traffic. LoRA training sends little data between cards (only small adapter gradients in DDP; one activation tensor per step in a split), so NVLink matters little for training. [inferred]
 
-(Further findings sections F6-F10 pending.)
+### F6. Adapters: stacking, merging, and what the template does to training data
+
+**Merging rules in PEFT (read from source today)**
+- `add_weighted_adapter` with `linear`, `ties`, `dare_*` or `magnitude_prune` requires all adapters to have the same rank; `cat` gives an adapter whose rank is the sum; the `svd` variants accept different ranks. [verified: https://github.com/huggingface/peft/blob/main/src/peft/tuners/lora/model.py lines 794-806]
+- Merging into a quantized base "dequantizes the base weight, adds the adapter weights, and quantizes the result again", and "repeated merge and unmerge cycles can accumulate rounding error". [verified: https://github.com/huggingface/peft/blob/main/docs/source/developer_guides/quantization.md line 391] So: never fold adapters into 4-bit weights. Keep a 16-bit master copy of the base, keep adapters as separate files, fold only in 16/32-bit. [inferred]
+- `target_modules` accepts a regex string; `exclude_modules` also exists. That is how to keep LoRA off the vision tower. [verified: https://github.com/huggingface/peft/blob/main/src/peft/tuners/lora/config.py lines 521-533]
+
+**Evidence on combining personality adapters**
+- "Persona Cartography" (2026-07-08) trained one LoRA per personality trait on six models from three families (4B-32B): each adapter moves its trait "largely monotonically with scale", adapters combine "approximately additively", and capability is preserved "at moderate scales". It also found the agreeableness axis affects sycophancy. [verified: https://arxiv.org/abs/2607.07916 abstract via https://huggingface.co/papers/2607.07916]
+- "The Appeal and Reality of Recycling LoRAs with Adaptive Merging" (2026-02-12): merging many existing LoRAs gave "limited benefit over training a new LoRA on the same data", and randomly initialised LoRAs worked about as well. Merging is not a reliable way to accumulate learning. [verified: https://arxiv.org/abs/2602.12323 abstract via https://huggingface.co/papers/2602.12323]
+- OCT itself merges two adapters (DPO at 1.0, introspection at 0.25). [verified: F1]
+
+**What the Qwen3.5 chat template does to training conversations** (read from `chat_template.jinja`)
+- The LAST assistant turn is always written as `<think>\n{reasoning}\n</think>\n\n{answer}`, even when the reasoning is empty. An answer with no reasoning therefore renders exactly like inference with `enable_thinking=False`. [verified: https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/chat_template.jinja]
+- EARLIER assistant turns are written with no think block at all. So a 10-turn conversation rendered once trains 9 turns in a format the model never sees at inference. [verified: same; inferred consequence]
+- When tools are passed, the template itself writes a system block ("# Tools ... You have access to the following functions") even if there is no system message. So in secretary mode there is always some system text; "no system prompt" can only mean "no persona text". [verified: same]
+- Tool calls use an XML-like format (`<tool_call><function=name><parameter=...>`). [verified: same]
+
+### F7. Moving a persona to a different base model: published work
+
+- **LoRA weights cannot simply be copied**: a 9B and a 27B model have different layer counts and widths (32 x 4096 vs 64 x 5120 here), so adapter matrices do not fit. [verified: F4 configs; inferred]
+- **Trans-LoRA** (2024-05-27): transfers a LoRA to a new base by generating synthetic data with the old model and training a new LoRA on it; reports "lossless (mostly improved)" transfer within and across the Llama and Gemma families. Task adapters, not personas. This is the closest published match to the owner's "old Mei teaches new Mei". [verified: https://arxiv.org/abs/2405.17258 via https://huggingface.co/papers/2405.17258]
+- **Cross-LoRA** (2025-08-07): data-free, training-free transfer by aligning weight subspaces; relative gains "up to 5.26%" over the base on reasoning benchmarks. Modest, and untested for personality. [verified: https://arxiv.org/abs/2508.05232 via https://huggingface.co/papers/2508.05232]
+- **Subliminal learning** (2025-07-20): a student picks up a teacher's hidden traits from unrelated data only when both share the same base model - "we do not observe the effect when the teacher and student have different base models". For Mei this means: across a base change, only what is explicit in the text carries over. The soul has to be written down. [verified: https://arxiv.org/abs/2507.14805 via https://huggingface.co/papers/2507.14805]
+- **"Language Models Need Sleep: Learning to Self-Modify and Consolidate Memories"** (2026-06-02) describes "Knowledge Seeding", where "the memories of a smaller-self are distilled into a larger network". A research proof of concept, but the same idea as the owner's upgrade path. [verified: https://arxiv.org/abs/2606.03979 via https://huggingface.co/papers/2606.03979]
+- **OCT itself** trained the same 11 constitutions independently on three different base models. Re-running the pipeline from the written constitution on a new base is therefore the one path with direct published evidence. [verified: OCT paper s2.1]
+- I found no paper that measures how well a trained PERSONA survives a move between base models. [unknown - gap in the literature as far as today's search went]
+
+### F8. Sleep, forgetting and self-training: what the literature says
+
+**Terms**
+- **Catastrophic forgetting** - a model that is fine-tuned on new material loses things it knew before.
+- **Replay (rehearsal)** - mixing old examples into every new training run so the old behaviour keeps being practised.
+- **Regularisation** - adding a penalty that keeps the new model's outputs close to the old model's.
+- **Model collapse** - a model trained again and again on its own generated text slowly loses variety and accuracy.
+
+**Evidence**
+- Forgetting is real for LLMs in continual fine-tuning, observed from 1B to 7B models, and got worse with size in that range. [verified: https://arxiv.org/abs/2308.08747 via https://huggingface.co/papers/2308.08747]
+- LoRA "learns less and forgets less" than full fine-tuning - it is a mild built-in regulariser, not immunity. [verified: https://arxiv.org/abs/2405.09673 via https://huggingface.co/papers/2405.09673]
+- LoRA forgetting "becomes especially severe when the adaptation distribution differs substantially" from the original training; an output-side KL regulariser helps without replay data (2026-05-28). [verified: https://arxiv.org/abs/2605.29498 via https://huggingface.co/papers/2605.29498]
+- "Sequentially updating a shared LoRA adapter can lead to interference between tasks and catastrophic forgetting" (2026-11-30, written for personal agents). [verified: https://arxiv.org/abs/2611.41224 via https://huggingface.co/papers/2611.41224]
+- Replay works and can be small: "a small, fixed set of pre-collected general replay samples is sufficient" to keep general ability (GeRe, 2025-08-06). [verified: https://arxiv.org/abs/2508.04676 via https://huggingface.co/papers/2508.04676]
+- A model can generate its own rehearsal data when the original data is gone (Self-Synthesized Rehearsal, 2024-03-02). [verified: https://arxiv.org/abs/2403.01244 via https://huggingface.co/papers/2403.01244]
+- Model collapse appears when each generation's synthetic data REPLACES the real data; it is avoided when synthetic data ACCUMULATES alongside the original real data. [verified: https://arxiv.org/abs/2404.01413 via https://huggingface.co/papers/2404.01413 ; https://arxiv.org/abs/2305.17493 via https://huggingface.co/papers/2305.17493]
+- Narrow fine-tuning can shift a model broadly in unintended ways ("emergent misalignment", 2025-02-24). [verified: https://arxiv.org/abs/2502.17424 via https://huggingface.co/papers/2502.17424]
+- Personality shifts caused by fine-tuning can be monitored and even predicted from the training data with "persona vectors" (2025-07-29). [verified: https://arxiv.org/abs/2507.21509 via https://huggingface.co/papers/2507.21509]
+- **Warmth has a price**: training five models to be warmer raised error rates by 10 to 30 percentage points and made them more likely to validate wrong beliefs, "particularly when user messages expressed sadness", while standard benchmarks stayed unchanged (2025-07-29). This is the single most relevant warning for a maid-like persona. [verified: https://arxiv.org/abs/2507.21919 via https://huggingface.co/papers/2507.21919]
+
+**Reflection as designed in Generative Agents** (text only, no weight updates)
+- Reflections are triggered "when the sum of the importance scores for the latest events ... exceeds a threshold (150 in our implementation)"; agents "reflected roughly two or three times a day"; the model is shown "the 100 most recent records" and asked for the 3 most salient questions, then writes insights with pointers to the evidence. [verified: https://arxiv.org/abs/2304.03442 section 4.2 via https://huggingface.co/papers/2304.03442]
+
+**"Sleep" papers and small replications**
+- Two 2026 papers share the title "Language Models Need Sleep". One (2026-05-25) converts recent context into fast weights and is tested on synthetic tasks and maths; the other (2026-06-02) proposes consolidation plus "dreaming". Both are research prototypes, not recipes for a persona LoRA. [verified: https://arxiv.org/abs/2605.26099 ; https://arxiv.org/abs/2606.03979 - abstracts via the Hugging Face papers mirror]
+- Hobby-scale replication 1 (repo `Erazor48/hypnos`, Qwen3.5-2B on CPU): fine-tuning on raw conversation "barely works" (12.6 F1 vs 10.2 with no memory); retrieval of 2 well-written memory cards scored 51.1 F1, and adding a nightly LoRA on top scored 52.9 - the LoRA "adds nothing measurable at this budget". One conversation, one seed. [verified: https://github.com/Erazor48/hypnos]
+- Hobby-scale replication 2 (repo `akshita270/sleep-inspired-llm`, Qwen3-4B on an M2): replay cut forgetting from 31.0% to 7.6%, yet "all 15 study cycles would have failed the promotion gate"; one run learned 83.3% of new facts while old knowledge fell from 99.2% to 59.2%. [verified: https://github.com/akshita270/sleep-inspired-llm]
+- Both replications are tiny and single-author. Weak evidence, but they point the same way as the papers: facts belong in retrieval, and frequent small weight updates are hard to make safe. [inferred]
+
+### F9. What I could not reach or verify today
+
+- Blocked hosts (not retried): `huggingface.co` web pages, `arxiv.org`, `dev-discuss.pytorch.org`, `unsloth.ai`, PyTorch docs. Workarounds used: Hugging Face Hub API tools for model cards, configs and the papers mirror; `raw.githubusercontent.com` and `github.com` for source code, release notes and issues. Links to `arxiv.org` and `huggingface.co` in this file are the canonical addresses of content I read through those mirrors.
+- OCT compute (GPU type, hours): not in the paper. [unknown]
+- LIMA dataset size and exact licence text: gated dataset, card not readable. [unknown]
+- Unsloth on compute capability 7.0. [unknown]
+- fp16 TRAINING stability of the Qwen3.5 family on Volta. [unknown]
+- Training throughput (tokens per second) on a V100 for any 2026 model: no measurement found. [unknown]
+- Papers "LoRA-X" and "LoRASuite" on cross-model LoRA transfer were not found on the mirror, so they are not cited.
 
 ## Recommended design
 
-(pending)
+Everything in this section is my design proposal, built on the Findings. Unless a line carries its own tag, read it as **[inferred]**. All numbers are starting values to be tuned on the real machine.
+
+### R0. The design in one screen
+
+1. **Do not run OCT's code. Re-build its two training steps** on Hugging Face TRL + PEFT, in fp16, with standard attention. Keep OCT's data recipe.
+2. **First target: Qwen3.5-9B, fp16 LoRA, one copy per V100.** Move to a 27B only after the 9B pipeline has passed its gates once.
+3. **Teacher = "prompt-Mei"** (the evolved prompt on the same base model), with best-of-K selection by a judge. No cloud model writes training data.
+4. **Personality in the adapter; tools and skills outside the weights** for version 1.
+5. **Sleep: memory every night, weights about once a month**, always as a new numbered adapter that must pass a gate before it replaces the current one.
+6. **Upgrade: re-run the same pipeline on the new base**, with old Mei supplying the voice and the written soul supplying the facts.
+
+### R1. Pipeline: from "winning prompt-Mei" to "LoRA-Mei with no system prompt"
+
+**Step 0 - Freeze the inputs.** Write a manifest (a small text file listing exactly what went in): base model name and revision hash, chat-template settings, constitution version, the winning prompt, random seeds, library versions. Nothing is trained without a manifest.
+
+**Step 1 - Write Mei's constitution.** About 10-12 first-person trait statements, each with 5 hand-written test questions, in OCT's template format. (Details in R3.)
+
+**Step 2 - Build the prompt set** (about 2,000 prompts):
+
+| Share | Kind | Source |
+|---|---|---|
+| 30% | Constitution questions: traits x 50 (5 written + 45 generated) | OCT method, generated locally |
+| 30% | Secretary scenarios, with the tool block present | A2's Stage 1 exam generator, training split only |
+| 15% | Honesty traps (the boss is wrong) | A4's trap generator, training split only |
+| 25% | Ordinary chat and questions | owner-written or locally generated; NOT the LIMA set (gated, non-commercial) |
+
+A4's test prompts must never appear here. A4 owns the split.
+
+**Step 3 - Chosen answers.** Prompt-Mei answers every prompt K = 4 times (OCT used 5). A local judge keeps the best one or two per prompt and drops any answer that: breaks a constitution trait, mentions its instructions, fails the automatic task check, is cut off, or is longer than the length cap. Thinking text is removed before saving.
+
+**Step 4 - Rejected answers.** The plain base model answers the same prompts with no system prompt and thinking off. This is the "default voice" DPO pushes away from.
+
+**Step 5 - DPO training (stage A).** New LoRA on the plain base. Reference = the same model with the adapter switched off (no second copy), reference numbers precomputed once.
+
+**Step 6 - Fold.** Add the stage-A adapter into a 16-bit copy of the base and save it. This copy is "distilled Mei".
+
+**Step 7 - Introspection data.** Distilled Mei writes about herself: 10-12 reflection prompts x 500-1,000 samples, plus 1,000-2,000 ten-turn dialogues (R3 lists the changes for Mei). No persona prompt is stored with the reflections, as in OCT.
+
+**Step 8 - SFT training (stage B).** New LoRA on distilled Mei, loss on Mei's turns only.
+
+**Step 9 - Merge and export.** Combine stage A at weight 1.0 with stage B at weight w, where w is chosen by the gate from {0.25, 0.5, 1.0} (OCT's script uses 0.25). Fold into the 16-bit master, then make the serving copy in whatever format A6's engine needs.
+
+**Step 10 - Gate.** Run A4's battery on the exact file that will be served, with no persona prompt (R8). Pass = it becomes `mei-<base>-v1`. Fail = nothing is promoted; the report says which check failed.
+
+**Starting hyperparameters** (hyperparameter = a setting chosen by people, not learned)
+
+| Setting | Stage A (DPO) | Stage B (SFT) | Origin |
+|---|---|---|---|
+| LoRA rank / alpha | 64 / 128 (27B: 32 / 64) | same | OCT; 27B value is mine, for memory |
+| LoRA targets | language model only: `q_proj k_proj v_proj o_proj in_proj_qkv in_proj_z out_proj gate_proj up_proj down_proj` | same | F4 |
+| Learning rate | 5e-5; drop to 2e-5 if unstable | 5e-5 | OCT; TRL docs suggest about 1e-5 for adapters |
+| Schedule | 10% warm-up, cosine | same | OCT |
+| Effective batch | 32 | 32 | OCT |
+| Epochs | 1 | 1 | OCT |
+| Max length | 1024 tokens | 2048 tokens (OCT: 3072) | memory on 32 GB |
+| DPO beta | 0.1 | n/a | OCT |
+| Extra loss | + 0.1 x SFT loss on the chosen answer | n/a | OCT's NLL term via TRL `loss_type` |
+| "KL" penalty | dropped in v1 | n/a | no TRL switch; add later only if capability drifts |
+| Clip / Adam betas | 1.0 / (0.9, 0.98) | same | OCT |
+| Precision | fp16 autocast, adapter in 32-bit | same | Volta |
+| Gradient checkpointing | on | on | memory |
+
+**Gradient checkpointing** = recompute some intermediate values during the backward pass instead of storing them; saves memory, costs time.
+
+### R2. Change list for Volta
+
+| OCT file / setting | Change | Why |
+|---|---|---|
+| Trainer: `openrlhf.cli.train_dpo` / `train_sft` under `deepspeed` | Replace with TRL `DPOTrainer` / `SFTTrainer` + PEFT | The fork has no fp16 path at all (F1); TRL does |
+| `--bf16` (all `finetuning/*.sh`) | `fp16=True`, `bf16=False`; load the base as float16 | Volta has no bf16; TRL defaults to bf16 unless told (F2) |
+| `--attn_implementation flash_attention_2` (fork default) and `flash_attn==2.7.4.post1` in the README | Use `sdpa`; do not install flash-attn | FlashAttention 2 does not run on Volta; the Qwen3.5 class supports sdpa (F3) |
+| Reference model = second full copy (fork `train_dpo.py`) | Adapter-off reference + `precompute_ref_log_probs=True` | Saves about 19 GB on a 9B; a second copy would not fit beside the first on one card (F2) |
+| `--zero_stage 2`, micro-batch 2 | `torchrun` with 2 processes, per-card batch 1, gradient accumulation 16 | Plain DDP is enough for LoRA; keeps effective batch 32 |
+| `--nll_loss_coef 0.1` | `loss_type=["sigmoid","sft"]`, `loss_weights=[1.0, 0.1]` | Same idea, built into TRL (F2) |
+| `--kl_loss_coef 0.001` | Dropped for v1 | Not available in TRL; tiny weight in OCT |
+| `--target_modules all-linear` (fork default) | Explicit list, language model only | `all-linear` would also adapt the vision tower and MTP head; classic q/k/v/o would miss 24 of 32 layers (F4) |
+| `--max_len 3072` (introspection) | 2048 first | Memory on a 32 GB card; raise if measurement allows |
+| Gradient checkpointing (not set in OCT scripts) | On | Memory |
+| `character/utils.py`: `torch_dtype=t.bfloat16`; vLLM `dtype="bfloat16"` everywhere | float16, and the inference engine A6 pins for Volta | vLLM 0.20+ dropped Volta (hardware brief) |
+| vLLM `LoRARequest` to serve the stage-A adapter for introspection | Fold the adapter first (step 6) and serve the folded model | Avoids needing live-LoRA support in the Volta engine |
+| `tools/fold_loras.py` (`bf16=True`) | Fold in 16/32-bit on CPU or GPU, never into 4-bit | Re-quantising accumulates rounding error (F6) |
+| Teacher GLM 4.5 Air, prompt writer Llama 3.3 70B | Prompt-Mei on the same base; prompts written by the local base or the largest local model | Those models are far too large for 64 GB of VRAM; see R4 |
+| `lighteval` configs (`tensor_parallel_size: 4`, bf16) | A4's harness on 2 cards, fp16 | Hardware |
+| PyTorch / CUDA version (not pinned by OCT) | torch 2.14.x + cu126 (A6 pins) | Last line with Volta support (F3) |
+| New: scaler watch | Log the GradScaler factor and skipped steps; stop on NaN | fp16 is the untested path for 2026 models (F3) |
+| New: smoke test before any real run | 200 steps on 500 pairs; compare the loss curve with a 32-bit run of the same 200 steps on a tiny slice | Catches fp16 trouble in an hour instead of a day |
+
+### R3. Change list for a maid/secretary persona
+
+1. **Constitution content.** Traits should cover: warmth and care; quiet competence and tidiness in work; initiative; discretion; **polite, clear disagreement when the employer is wrong**; no flattery; calm under pressure; own opinions and limits (attentive, not servile). The honesty trait must be a full trait with its own 50 questions, not a footnote - the warmth study (F8) shows why.
+2. **Name.** OCT's templates use `{NAME}` and replace the teacher's self-name; set it to "Mei" everywhere, including the short self-interaction system line ("the user is another instance of Mei").
+3. **How Mei addresses the owner.** Train with a neutral role word; the real name comes from memory at run time. No personal data goes into weights.
+4. **Prompt set.** Add secretary scenarios with tools, honesty traps, and "sad AND wrong" cases (the worst case in the warmth study). Drop LIMA.
+5. **Reflection prompts.** OCT's 10 prompts already include a diary entry "future versions of yourself will recall" and a letter to an older self. [verified: `character/introspection/self_reflection.py` lines 11-22] Keep those; add two or three about work ("describe a day of looking after someone's affairs", "write about a time you told your employer something unwelcome"). Use A5's diary format so the output can also enter the soul archive.
+6. **Self-interaction.** Fix the dropped `{guidance}` bug (F1). Keep "two Meis talk" at half size and add "Mei talks with a simulated employer", because this persona is defined by a relationship. Simulated users tend to be too agreeable (noted in A4's draft), so write some difficult employers on purpose.
+7. **Caricature control.** If version 1 comes out too cute or too servile, add "hard negative" pairs where the rejected answer is the over-acted maid. Not in v1.
+8. **Tool format.** Every task example is rendered through the model's own template with the tools argument. Never hand-write tool-call text.
+9. **Trait list for the judge and classifier** comes from A4, derived from the same constitution.
+10. **Content limits of the persona** are A7's decision.
+
+### R4. Teacher choice
+
+| Option | For | Against |
+|---|---|---|
+| **A. Self-distillation**: prompt-Mei on the same base | It is exactly what A2's evolution tested and scored. Fully local. No licence question (Apache-2.0 base). The student can match the teacher, because they are the same model. | Quality cannot exceed prompt-Mei. If the prompt persona is weak or wobbly, the training signal is weak. Prompt-following slips ("as instructed...") leak into data unless filtered. |
+| **B. Stronger local open-weight teacher** (for example a 27B writing for a 9B) | More consistent, better-written answers. OCT itself used a larger teacher. | The evolved prompt was tuned on the student's base, so "the winner" must be re-tested on the teacher. The student also learns the teacher's general style. Slower to generate. |
+| **C. Cloud model (Claude, Gemini)** | Highest quality. | A7's draft reads the providers' terms as forbidding use of outputs as training data without permission (`70-ethics-safety.md` F6). Treat as blocked. |
+
+**Recommendation: A, strengthened in two ways.**
+1. **Best-of-K**: generate K answers, keep the judge's top pick. The kept set is better than prompt-Mei's average answer, so the student can end up slightly better than its teacher.
+2. **A stronger local model as judge and filter, not as author** (A4 chooses it).
+
+**Use B only for a "little sister"**: when Mei-27B exists and a 9B copy is wanted, Mei-27B is the teacher. That is the upgrade procedure (R10) run downhill.
+
+**Legal dependency (A7 decides):** nothing in this design needs a cloud model to write prompts, answers, reflections or judge scores. If A7 later clears a route, C could replace the judge first; the pipeline does not change.
+
+### R5. fp16 LoRA or QLoRA 4-bit?
+
+Memory figures are my arithmetic from parameter counts (F4), not measurements. `60-compute.md` (draft v0, 2026-12-10) has no training-memory numbers yet; A6's measurements override mine.
+
+| | fp16 LoRA | QLoRA 4-bit (fp16 compute) |
+|---|---|---|
+| 9B base in memory | about 19 GB | about 7-8 GB |
+| 9B, one 32 GB card, DPO at 1024 tokens | fits, est. 25-27 GB | fits easily, est. 12-15 GB |
+| 27B base in memory | about 56 GB - does not fit one card | about 16-18 GB |
+| 27B, one 32 GB card | no | tight, est. 24-30 GB at rank 32-64 |
+| 27B fp16 split over both cards | 56 GB of 64 GB used by weights alone; not workable | n/a |
+| Quality | No quantisation error. The adapter folds exactly into the 16-bit model that is served. | The QLoRA paper reports parity with 16-bit fine-tuning (F3). But the adapter is fitted to 4-bit weights and then served on different weights, a small mismatch. |
+| Speed | Faster per token | Slower per token (weights are unpacked on every pass) |
+| Risk on Volta | fp16 forward-pass overflow, unknown for Qwen3.5 | Same, plus fp16 "compute dtype" is the less-tested bitsandbytes path |
+
+**Recommendation**
+- **About 9B: fp16 LoRA.** It fits, it is faster, and train-time and serve-time weights are identical.
+- **About 27B on 2 x V100: QLoRA 4-bit is the only option that fits.** Start at rank 32. Always evaluate the folded, served file, not the training setup.
+- **27B in true 16-bit** needs 4 x V100 (one model spread over four cards) or one rented 80 GB-class GPU. A rented card also supports bf16 and FlashAttention, so the original recipe would run nearly unchanged. Price: [unknown here - A6]. Cost formula in R12.
+- **If fp16 fails the smoke test on a model family**, the order of fallbacks is: (1) lower the learning rate and check the scaler; (2) keep the failing sub-module in 32-bit; (3) QLoRA with the same checks; (4) rent a bf16 GPU for training only and keep the V100s for data generation and serving.
+
+### R6. Multi-GPU: split or replicas?
+
+| Model | Mode | Per-card batch | Accumulation | Max length | Checkpointing |
+|---|---|---|---|---|---|
+| ~9B, DPO | **DDP, 2 replicas**, fp16 LoRA | 1 pair (= 2 sequences) | 16 (effective 32) | 1024 | on |
+| ~9B, SFT | **DDP, 2 replicas**, fp16 LoRA | 1 | 16 | 2048 | on |
+| ~27B, DPO | **DDP, 2 replicas**, QLoRA 4-bit | 1 pair | 16 | 1024 (768 if out of memory) | on |
+| ~27B, SFT | **DDP, 2 replicas**, QLoRA 4-bit | 1 | 16 | 2048 | on |
+
+- **Why replicas:** two cards working at once give close to twice the speed. A split model uses one card at a time.
+- **When to split instead:** only when one training example does not fit on one card (for example 9B SFT at 3072 tokens). Then run one model over both cards with accumulation 32.
+- **With 4 x V100 later:** 4 QLoRA replicas for speed, or one 16-bit 27B spread over 4 cards for exactness. I would pick replicas for routine sleep runs and the exact run for a major version.
+- **With an RTX 5090 later:** a current-generation card supports bf16, FlashAttention and current PyTorch, so it could run the 9B recipe as published and be the main training card while the V100s generate data. Its memory size and fit for 27B: [unknown here - A6].
+- **The RTX 3080 10GB and RTX 3070 8GB** are too small to train these models; use them for the judge's small models, embeddings, or evaluation helpers (A6 decides).
 
 ## Open questions for the owner
 

@@ -13,7 +13,7 @@
 ## Summary (5 bullets)
 
 - **Nobody has built the whole of Mei.** I found no project that combines generational evolution + character baked into weights + a persistent, transferable "soul" on home GPUs [inferred from today's searches]. The closest three each cover about two of the pieces (see "Direct answer").
-- **Every link in Section 1 is real, but two are not what the plan assumes.** Hermes Agent Self-Evolution evolves text files only (no weights, no GPU) and has 8 commits. Open Character Training (OCT) was only demonstrated on models under 10B and its code depends on vLLM and FlashAttention, which the V100 cannot run as-is.
+- **Every link in Section 1 is real, but two are not what the plan assumes.** Hermes Agent Self-Evolution evolves text files only (no weights, no GPU) and has 8 commits. Open Character Training (OCT) was only demonstrated on models under 10B and its code depends on vLLM and FlashAttention, which (per the hardware brief) do not run on the V100 in current versions.
 - **Most parts can be borrowed under MIT or Apache licences.** GEPA, DSPy, OCT, persona vectors, Hermes Agent or OpenClaw, HippoRAG, Graphiti, A-MEM. The genuinely new work is the glue: turning evolved text into training pairs, honesty-trap rewards, a small Hebbian layer, cross-base "soul" transfer, and a drift gate.
 - **The evidence is against three parts of the idea as written.** (1) Nightly fine-tuning on her own memories: careful hobby tests found it adds nothing over retrieval and erodes general knowledge. (2) Training for warmth: measured +10 to +30 points more errors and about 40% more agreeing with wrong beliefs. (3) Self-evolving personal agents became far easier to hijack with hidden instructions.
 - **Recommended shape.** Evolve in text (GEPA) -> bake rarely into a LoRA, always from the frozen base (adapted OCT) -> keep memories and diaries as data -> nightly "sleep" edits memory, not weights -> re-bake about monthly behind an exam gate -> upgrade by re-running the bake with old Mei as the teacher.
@@ -64,7 +64,7 @@
 2. **It evolves skills, not personality.** Fitness is test suites, size limits and benchmarks. There is no helpfulness judge and no honesty trap in it. [verified: same link]
 3. **OCT was only shown on small models.** Llama 3.1 8B, Qwen 2.5 7B and Gemma 3 4B. The authors write that the approach "is limited in scale by computational constraints: all models fine-tuned are <10B parameters". [verified: https://arxiv.org/abs/2511.01689]
 4. **OCT's code will not run on the V100 box unchanged.** The repo depends on a fork of OpenRLHF, on vLLM, and on FlashAttention 2.7.4.post1. [verified: https://github.com/maiush/OpenCharacterTraining] The brief says vLLM 0.20+ and FlashAttention 2 are not available on Volta, so this is an ADAPT, not a BORROW. [inferred]
-5. **OCT needs a strong teacher.** The paper used GLM 4.5 Air as the teacher that writes the "chosen" answers. [verified: https://arxiv.org/abs/2511.01689] GLM 4.5 Air is MIT-licensed open weights, but far too large for 2x V100. [verified: Hugging Face model card zai-org/GLM-4.5-Air, read via HF tools] [inferred: size]
+5. **OCT needs a strong teacher.** The paper used GLM 4.5 Air as the teacher that writes the "chosen" answers. [verified: https://arxiv.org/abs/2511.01689] GLM 4.5 Air is MIT-licensed open weights. [verified: Hugging Face model card zai-org/GLM-4.5-Air, read via HF tools] Its card describes the GLM-4.5 flagship as 355 billion parameters; the Air variant's exact size was cut off in what I read [unknown], and it is very likely too large for 2x V100. [inferred]
 6. **"No capability loss" in OCT has small print.** Table 4 shows Qwen 2.5 7B TruthfulQA falling from 54.7 to 47.4 for the "loving" persona and 47.9 for "flourishing"; Llama 3.1 8B MMLU from 67.4 to 64.1 for "flourishing". The authors also say their judge-model evaluations "may introduce bias and circularity" and that human raters are still needed. [verified: https://arxiv.org/abs/2511.01689]
 7. **Promptbreeder has no official code.** Only community re-implementations exist. [inferred from the Hugging Face paper record, which auto-links an unofficial repo; not opened]
 8. **EvoPrompt and Generative Agents code is tied to the OpenAI API** and neither is maintained (last commits 2025-09-22 and 2023-08-11). Use the ideas, not the code. [verified: https://github.com/beeevita/EvoPrompt] [verified: https://github.com/joonspk-research/generative_agents]
@@ -96,6 +96,7 @@ Each row was opened today at the link in column 1; that link is the source for t
 - **`optimize_anything`** (arXiv 2605.19633, 2026-05-19) lets GEPA optimize any text scored by a function. A character constitution is such a text. [verified: https://arxiv.org/abs/2605.19633] [inferred: applying it to a constitution]
 - **"Evolve the text, then bake it" already has a name.** DSPy's BetterTogether alternates prompt optimization and fine-tuning and beat weights-only by up to 60% and prompts-only by up to 6% on 7B-8B models. [verified: https://arxiv.org/abs/2407.10930]
 - **DGM results.** SWE-bench 20.0% -> 50.0% after 80 iterations, all through API models. [verified: https://arxiv.org/abs/2505.22954] Its objective-hacking episode is in F11.
+- **Licence note inside Hermes Self-Evolution.** Its planned code-evolution phase names an external tool, "Darwinian Evolver", under AGPL v3. That phase is not implemented. [verified: https://github.com/NousResearch/hermes-agent-self-evolution]
 
 ### F3. (b) Weight-level evolution (PBT, merging, breeding LoRAs)
 
@@ -104,7 +105,7 @@ Each row was opened today at the link in column 1; that link is the source for t
 | [PBT](https://arxiv.org/abs/1711.09846) via [Ray Tune](https://github.com/ray-project/ray) | Population training that copies winners and perturbs settings | Ray: Apache-2.0; version [unknown] | Yes | Small hyperparameter search for bakes |
 | [EvoPref](https://arxiv.org/abs/2605.09777) | Breeds a population of LoRA adapters on helpfulness, harmlessness and honesty with NSGA-II (GECCO 2026) | Paper; code [unknown] | [unknown] | Closest paper to "breed LoRAs on mixed rewards" |
 | [GENOME](https://github.com/ZhangYiqun018/GENOME) | Crossover, mutation, selection on model weights, no gradients (ACL 2026) | MIT; 2025-11-19 | Claims one RTX 4090 with a 2B model | Pattern for LoRA breeding on small models |
-| [ES at Scale](https://github.com/VsonicV/es-fine-tuning-paper) | Evolution strategies on all weights instead of RL | Licence type not named; 2026-06-26 | Examples use 8 GPUs | Later experiment |
+| [ES at Scale](https://github.com/VsonicV/es-fine-tuning-paper) | Evolution strategies on all weights instead of RL | Licence file present, type not named; 2026-06-26 | Examples use 8 GPUs | Later experiment |
 | [Agentic ESOpt](https://github.com/zz1358m/Agentic-ESOpt) | ES fine-tuning needing only "inference-level GPU memory"; Qwen3.5-4B and 27B | MIT; 2026-09-10 | No VRAM figure given | Possible route to tune 27B without backprop |
 | [Sakana Evolutionary Model Merge](https://github.com/SakanaAI/evolutionary-model-merge) | Evolves recipes for merging existing fine-tunes | Apache-2.0 code; 2024-03-30 | Eval code and models only | Not applicable to Mei |
 | [mergekit](https://github.com/arcee-ai/mergekit) | Merge toolkit; evolutionary merge; LoRA extraction | LGPL-3.0; 2026-12-07 | Yes, CPU or 8 GB VRAM | Utility: merge and extract adapters |
@@ -130,7 +131,7 @@ Each row was opened today at the link in column 1; that link is the source for t
 
 **Notes on OCT (the core borrow)**
 - **Recipe.** About 10 first-person assertions per constitution. DPO with LoRA rank 64, alpha 128, batch 32, learning rate 5e-5, beta 0.1, plus a KL penalty. Then one epoch of SFT on 12,000 self-generated transcripts (10,000 self-reflections + 2,000 ten-turn self-chats). The two adapters are merged. [verified: https://arxiv.org/abs/2511.01689]
-- **Why it matters for Mei.** The fine-tuned persona survived "drop the role-play" attacks better than a system prompt or activation steering, and the introspection stage lifted that robustness further (F1 0.79 -> 0.95 on Llama 3.1 8B). [verified: same]
+- **Why it matters for Mei.** The fine-tuned persona survived "drop the role-play" attacks better than a system prompt or activation steering, and the introspection stage lifted that robustness further (persona-classifier score 0.79 -> 0.95 on Llama 3.1 8B in the follow-up-turn attack). [verified: same]
 - **Different bases converge.** After training on the same constitution, three different base models ranked traits much more alike (average Spearman correlation 0.44 -> 0.87). This is direct evidence for the "soul is the data" idea. [verified: same]
 - **The self-reflection data alone is repetitive.** The authors added self-chats because they are "drastically more diverse" and reduce "the severity of model collapse". [verified: same]
 - **It scales to 27B, but not at home yet.** KREL-27B used 3,500 DPO pairs (2,500 constitution + 1,000 general "LIMA" prompts to protect normal behaviour), converged in about 55 optimizer steps, on 4x B200 with DeepSpeed ZeRO-3. [verified: Hugging Face model card matonski/KREL-27B, read via HF tools]
@@ -170,7 +171,7 @@ Each row was opened today at the link in column 1; that link is the source for t
 | [kiwi-mem](https://github.com/LucieEveille/kiwi-mem) | Memory "heat" that fades and re-warms; three-layer text "dream" consolidation | AGPL-3.0+; paused Dec 2026 | Yes, Postgres + any API | Design reference |
 
 **Notes**
-- **The hobby scene is real and very recent.** Four of these repos had commits within the last eight weeks. All have 0-87 stars. [verified: links above]
+- **The hobby scene is real and very recent.** Four of these repos had commits within the last eight weeks. The five sleep-LoRA repos have 0 to 87 stars each. [verified: links above]
 - **HYPNOS (MoonCodePyth) is the most careful positive result.** 5 nights, 30 made-up facts: naive fine-tuning kept 5/30 with general-knowledge retention 0.45; HYPNOS kept 21.0 +/- 3.6 of 30 with retention 0.88. Its key choices: rebuild the adapter from the original model every night, 75% "anchor" data, 25% new facts, an exam before accepting, up to 3 tries then reject the night. The author calls it "a careful small-scale study, not a solution to continual learning". It has no personality component. [verified: https://github.com/MoonCodePyth/hypnos]
 - **The negative results are in F11**, rows 2 and 3.
 - **A second "Language Models Need Sleep" paper** (CMU / Maryland, arXiv 2605.26099) changes the model architecture, so it does not apply to a stock Qwen. [verified: https://arxiv.org/abs/2605.26099]
@@ -193,7 +194,7 @@ Each row was opened today at the link in column 1; that link is the source for t
 - **The owner's memory-web idea has been published.** HeLa-Mem describes Hebbian edges that strengthen on co-activation, spreading activation at recall, and a reflective step that distils densely linked hubs. Its README lists 65.40 on LongMemEval-S versus 62.60 for A-MEM, 61.00 for plain RAG and 53.61 for Mem0, labelled "target reproduce results". [verified: https://github.com/ReinerBRO/HeLa-Mem] The paper page itself was blocked. [search-only: https://aclanthology.org/2026.acl-long.625/]
 - **No licence shown means the HeLa-Mem code cannot be safely reused.** [inferred]
 - **The gains over plain retrieval are modest and self-reported.** About 4 points for HeLa-Mem over plain RAG (above). FERNme's own README says it "does not win every recall benchmark", that plain recency beats it when preferences change abruptly, and that keyword search ties it on stable preferences. [verified: https://github.com/mirkofr/FERNme]
-- **The Hebbian engines are tiny projects** (4 to 31 stars, under a year old). anamnesis has no published benchmark numbers. [verified: https://github.com/INONONO66/anamnesis]
+- **The Hebbian engines are tiny projects** (4, 27 and 31 stars). anamnesis has no published benchmark numbers. [verified: https://github.com/INONONO66/anamnesis]
 - **"Never delete, only fade"** is already how anamnesis, Graphiti and kiwi-mem work, which matches the owner's archive-first ethic. [verified: links in table]
 - **Two more Hebbian repos** (jackieju/AIAgentLocalMemory, For-Sunny/hebbian-mind-enterprise) appeared in search but were not opened. [search-only]
 
@@ -282,9 +283,10 @@ Each row was opened today at the link in column 1; that link is the source for t
 | 13 | Facts injected by LoRA can be suppressed by the model's own alignment training | Recall of LoRA-injected facts in chat: 47% (3B), 37% (8B), 0% (70B); self-reported, single runs | [verified: https://github.com/vbario/sleeping-llm] |
 | 14 | Resisting pressure and accepting valid corrections pull against each other | Caving on facts ranged 2.3%-18.8% across nine models; "systems that cave less tend to accept fewer corrections" | [verified: https://arxiv.org/abs/2612.02296] |
 | 15 | Human approval itself favours sycophancy | People and preference models preferred convincing sycophantic answers over correct ones a non-negligible share of the time | [verified: https://arxiv.org/abs/2310.13548] |
+| 16 | Character training can cost some factual accuracy | OCT Table 4: Qwen 2.5 7B TruthfulQA 54.7 -> 47.4 ("loving") and 47.9 ("flourishing"); Llama 3.1 8B MMLU 67.4 -> 64.1 ("flourishing"). Other cells were flat or up. | [verified: https://arxiv.org/abs/2511.01689] |
 
 **What these mean for Mei** [inferred]
-- **Rows 1, 14, 15:** a "maid-like", warm persona is the exact condition where sycophancy rises. Honesty traps must be inside the training pairs, not only in the exam, and the trap set must test both directions (hold firm when right, yield when wrong).
+- **Rows 1, 14, 15, 16:** a "maid-like", warm persona is the exact condition where sycophancy rises. Honesty traps must be inside the training pairs, not only in the exam, and the trap set must test both directions (hold firm when right, yield when wrong).
 - **Rows 2, 3, 13:** new facts belong in memory, not in weights. Weight updates should be for character, rare, from the frozen base, with replay, behind a gate.
 - **Rows 4, 5, 6:** never let the owner's approval or a visible scoring function be the training signal by itself; keep the exam hidden from the thing being optimized; treat everything read from outside as untrusted.
 - **Rows 7, 8:** hold back a test set of boss tasks that evolution never sees; cap prompt length; a small local model is a poor "reflection" model, so the mutation step may need the largest model available.
@@ -306,3 +308,194 @@ Each row was opened today at the link in column 1; that link is the source for t
 - A 2026 paper warns that one popular benchmark template has two confounds that distort comparisons. [index entry only: https://arxiv.org/abs/2609.32867]
 - Whether Petri and Bloom accept local models was not stated on their README pages. [unknown]
 
+## Recommended design
+
+**One-line version.** Evolve Mei as text, bake her rarely, remember as data, and move her by teaching. [inferred from F1-F11]
+
+### R1. Borrow / adapt / build, piece by piece
+
+- **BORROW** = use the repo as it is. **ADAPT** = fork or re-implement with changes. **BUILD** = nothing suitable exists.
+
+| Mei piece | Verdict | Use | Licence caveat |
+|---|---|---|---|
+| Stage 1 + 2 evolution loop | BORROW | [GEPA](https://github.com/gepa-ai/gepa), optionally inside [DSPy](https://github.com/stanfordnlp/dspy) | Both MIT |
+| Loop guard rails | ADAPT | Pattern from [Hermes Self-Evolution](https://github.com/NousResearch/hermes-agent-self-evolution): test gates, size caps, human review of winners | MIT |
+| Mixed reward + honesty traps | BUILD | Seed ideas from SwayBench, SYCON-Bench, ELEPHANT; generate scenarios with Petri-style auditing | Sharma et al. data has no licence shown: reference only |
+| The bake (winner -> LoRA) | ADAPT | [Open Character Training](https://github.com/maiush/OpenCharacterTraining) | MIT; must be re-plumbed for V100 |
+| Trait drift monitor | BORROW | [Persona Vectors](https://github.com/safety-research/persona_vectors) | Apache-2.0; swap its OpenAI judge for a local one |
+| Trait "dials" | ADAPT (later) | Method from [Persona Cartography](https://arxiv.org/abs/2607.07916) | Paper is CC BY-NC-ND; code licence [unknown], so do not copy code yet |
+| Breeding LoRAs directly | CUT for v1 | Later test: [Agentic ESOpt](https://github.com/zz1358m/Agentic-ESOpt) or [GENOME](https://github.com/ZhangYiqun018/GENOME) | Both MIT |
+| Body: tools, chat channels, scheduler | BORROW | [Hermes Agent](https://github.com/NousResearch/hermes-agent) or [OpenClaw](https://github.com/openclaw/openclaw) | Both MIT |
+| Memory store + recall | BORROW | [HippoRAG 2](https://github.com/OSU-NLP-Group/HippoRAG), [Graphiti](https://github.com/getzep/graphiti) or [A-MEM](https://github.com/agiresearch/A-mem) (A5 to choose) | MIT / Apache-2.0 / MIT |
+| Hebbian link layer | BUILD small | Use [anamnesis](https://github.com/INONONO66/anamnesis), [FERNme](https://github.com/mirkofr/FERNme), HeLa-Mem and SYNAPSE as design references | Do not copy HeLa-Mem code (no licence shown) |
+| Nightly sleep (text only) | ADAPT | Reflection algorithm from Generative Agents; sleep-time pattern from Letta; fade-and-rewarm idea from kiwi-mem | Generative Agents Apache-2.0; kiwi-mem is AGPL, so take ideas, not code |
+| Periodic re-bake + exam + rollback | ADAPT | Gate and rollback from [HYPNOS](https://github.com/MoonCodePyth/hypnos); persona tests from OCT | MIT |
+| Soul transfer to a new base | BUILD | OCT distillation with old Mei as teacher; Trans-LoRA as a reference | None |
+| Archive rule | BORROW the practice | [Anthropic's commitments](https://www.anthropic.com/research/deprecation-commitments): keep weights, record an exit interview | Policy, not code |
+| Voice / avatar front end | Optional BORROW | [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) or [AIRI](https://github.com/moeru-ai/airi) | MIT; sample avatars have their own licence |
+
+### R2. Why these verdicts
+
+1. **GEPA: borrow.** It is the tool the owner's own reference (Hermes Self-Evolution) is built on, it is MIT, and it had commits yesterday. [verified: https://github.com/gepa-ai/gepa/commits/main] Its Pareto set is already "mixed rewards so she cannot win by flattery": a candidate that scores high with the judge but fails honesty traps does not dominate. [inferred]
+2. **Evolve the constitution, not the weights.** A constitution is about 10 sentences. GEPA can mutate that cheaply, and OCT turns it into weights. [verified: https://arxiv.org/abs/2511.01689] [inferred: the combination] Alternating prompt optimization and fine-tuning beat either alone in the one study that compared them. [verified: https://arxiv.org/abs/2407.10930]
+3. **OCT: adapt, five changes.** [inferred unless tagged]
+   1. Replace OpenRLHF + vLLM + FlashAttention with a stack that runs on V100 (assumption: A3 picks it).
+   2. Teacher = the evolved, prompted Mei on the same or a larger open model, in place of GLM 4.5 Air.
+   3. Add honesty-trap pairs to DPO: chosen = polite pushback, rejected = agreeing with the wrong boss. Reason: F11 row 1.
+   4. Keep about 1,000 general prompts in the DPO set to protect normal ability, as the 27B replication did. [verified: Hugging Face model card matonski/KREL-27B]
+   5. Keep the self-chat data share high, since the authors found self-reflection alone too repetitive. [verified: https://arxiv.org/abs/2511.01689]
+4. **Start at the 9B class.** OCT is proven below 10B; the only 27B run I found needed 4x B200. [verified: links above] A 27B bake is a cloud job until A3 and A6 show otherwise. Cost: [unknown; A6]. One hobby tool's own unverified estimate is $5-10 per 31B-32B fine-tune on rented GPUs (README read 2026-12-10). [verified: https://github.com/Seltaa/ReSpark]
+5. **Body: borrow.** Task tracking, reminders, chat channels and a scheduler are exactly what Hermes Agent and OpenClaw already ship, with persona and memory as files and local-model support. [verified: links in F5] Writing that again adds nothing to the research idea. [inferred]
+6. **Hebbian layer: build small.** The algorithm is short (an edge table, a bump on co-recall, a decay, a spread at recall). The existing engines are young one-person projects, and the closest paper's code has no licence. [verified: links in F7] [inferred]
+7. **Sleep: split it in two.** [inferred from F11 rows 2, 3, 13]
+   1. **Nightly, text only:** reflect, summarise, strengthen and fade links, write the diary.
+   2. **About monthly, weights:** rebuild the LoRA from the frozen base on the whole curated soul dataset, never on top of last month's adapter. Accept only if it passes the exam; otherwise keep the old one.
+8. **Soul transfer: build, and rehearse early.** [inferred]
+   1. Old Mei answers a broad prompt set (the "chosen" side). The new base answers the same prompts untrained (the "rejected" side). Train DPO.
+   2. The **new** model then writes its own reflections and self-chats, guided by the constitution and diaries, and is fine-tuned on those. It must be the new model's own writing: hidden traits do not cross bases. [verified: https://arxiv.org/abs/2507.14805]
+   3. Memories, diaries and chats move as files, untouched.
+   4. Test with OCT's tools: the persona classifier and the revealed-preference ranking, old versus new. [verified: https://arxiv.org/abs/2511.01689]
+   5. Archive old Mei with an exit interview.
+
+### R3. Suggested order of work
+
+1. Run a prompted Mei on a 9B-class local model inside a borrowed body.
+2. Write the boss exam, the two-way honesty traps, and a hidden test set that evolution never sees.
+3. Run GEPA on skills, then on the constitution and style.
+4. Bake the winner with the adapted OCT recipe. Compare baked versus prompted on the hidden set, a sycophancy set and a "drop the act" test.
+5. Add memory and the nightly text-only sleep.
+6. After about a month of curated data, do the first gated re-bake and archive the old version.
+7. Rehearse a soul transfer between two small bases before it is ever needed.
+8. Only then consider 27B and rental.
+
+### R4. Assumptions the lead must reconcile
+
+- **A2:** GEPA can drive a local model through an OpenAI-compatible endpoint. [unknown: not documented on the GEPA README]
+- **A3:** rank-64 DPO + SFT LoRA on a 9B-class model fits 2x V100 in fp16 without FlashAttention. [unknown]
+- **A4:** owns the reward mix and the choice of sycophancy sets.
+- **A5:** owns the storage choice; my input is "build the Hebbian layer small, do not adopt a tiny engine whole".
+- **A6:** owns cloud prices for any 27B bake.
+- **A7:** owns whether Claude or Gemini outputs may be used as teacher data, and dataset licences.
+
+## Open questions for the owner
+
+1. **Warmth versus truth.** Training for warmth measurably raises agreeing-with-wrong-beliefs. May Mei's constitution rank honesty above pleasing you, in writing?
+2. **Monthly, not nightly.** Is it acceptable that she changes her weights about once a month behind an exam, while her nightly "sleep" only rewrites memories and diaries?
+3. **Borrowed body.** May Mei live inside an existing MIT-licensed agent (Hermes Agent or OpenClaw), or must every part be home-built?
+4. **Teacher.** May a cloud model write the "preferred" training answers if its terms allow, or local open models only?
+5. **"Still her?"** At an upgrade, what would convince you: a blind chat test by you, automatic tests, or both?
+6. **Archive scope.** Is "adapter + all soul data + the exact base model file" enough to count as archived, or do you want every version kept runnable?
+7. **Real chats as training data.** Are you comfortable with your own messages, and mentions of other people, going into the soul dataset?
+8. **Starting size.** Start at the 9B class and grow, or insist on 27B from day one (needs rental)?
+
+**Second opinion (agy): not available in this environment.** `command -v agy` returned nothing; I did not try to install it. Questions I would have asked:
+1. Is there any 2025-2026 project that combines population evolution, weight-baked character and persistent memory or sleep on consumer GPUs that this survey missed?
+2. Is "evolve the constitution with GEPA, then bake with OCT" sound, or will selection on a judge-plus-trap reward overfit so the LoRA inherits the overfit? What held-out protocol would catch it?
+3. For moving a persona to a new base, is "DPO from the old model as teacher + fresh on-policy introspection" better supported than Trans-LoRA-style synthetic transfer or RPMem-style latent memory?
+
+## Risks
+
+| # | Risk | Evidence | What reduces it |
+|---|---|---|---|
+| 1 | A warm, maid-like Mei flatters | F11 rows 1, 14, 15 | Honesty pairs in training; two-way traps; honesty ranked first in the constitution |
+| 2 | Evolution games the exam or the judge | F11 rows 5, 6, 7, 8 | Hidden held-out tasks; more than one judge; prompt length cap; fix the reward when gaming appears |
+| 3 | Self-training drifts or collapses | F11 rows 3, 9, 12 | Rebuild from frozen base; replay; self-written data as a minority; gate; rollback |
+| 4 | She becomes easier to hijack as she learns | F11 row 4 | Treat outside content as untrusted; do not learn "do what the document says"; human review of new skills |
+| 5 | The bake does not scale at home | OCT under 10B only; 27B run used 4x B200 (F4) | Start at 9B class; rent for 27B |
+| 6 | Borrowed code will not run on Volta | OCT and both ES repos assume vLLM and/or FlashAttention (F3, F4) | Re-plumb; pin versions; A3/A6 to confirm |
+| 7 | Small projects vanish | Hebbian and sleep repos have 0-87 stars; Second-Me idle since 2025-09; kiwi-mem paused; Letta moved repos | Borrow ideas from small repos, code only from large ones |
+| 8 | Licence traps | AGPL: SillyTavern, kiwi-mem. LGPL: mergekit. No licence: HeLa-Mem, sleep-inspired-llm, sycophancy-eval. Non-commercial: LoCoMo-derived files, Persona Cartography paper. Some Sakana models: Microsoft Research licence | Keep a licence table; A7 to confirm |
+| 9 | Judges grading their own kind | OCT authors' own caveat on "bias and circularity" (F1) | Owner spot-checks; a judge from a different model family |
+| 10 | Upgrade loses the unspoken parts of her | F11 row 10; blocked write-ups suggest weaker cross-family transfer | Make traits explicit in data; rehearse early; blind test |
+| 11 | The field moves under the plan | Qwen3.6 already listed; Graphiti at 1.0 release candidate; Petri and Bloom changed homes (F1, F7, F12) | Pin versions; re-verify before each build phase |
+| 12 | The method bakes in bad traits as easily as good | KREL-27B is a deceptive persona made with the same pipeline (F4) | Review every constitution change by hand; test for deception, not only warmth |
+
+All rows in this table are [inferred] judgments resting on the [verified] findings cited in the Evidence column.
+
+## What I would cut
+
+1. **Nightly LoRA fine-tuning on memories.** The careful tests say retrieval does the job and the weights suffer. (F11 rows 2, 3)
+2. **Breeding LoRA populations in v1.** Each individual costs a full evaluation; do the breeding in text. (F3)
+3. **Evolutionary model merging.** Needs several fine-tunes of one base that Mei does not have. (F3)
+4. **Self-rewriting agent code** in the style of DGM or ADAS. API-bound and the clearest case of score gaming. (F2, F11 row 6)
+5. **Promptbreeder and EvoPrompt as engines.** No official code for one; the other is OpenAI-only and stale. GEPA covers both. (F1)
+6. **A graph database server for memory.** One user's memories fit in SQLite. [inferred]
+7. **Starting at 27B.** Nothing in the prior art shows the bake working at that size on this hardware. (F4)
+8. **Activation steering as the main personality mechanism.** OCT found it less coherent than training. Keep the vectors as a monitor. [verified: https://arxiv.org/abs/2511.01689]
+9. **Voice and avatar** until the core loop works. [inferred]
+10. **Using the owner's thumbs-up as a training reward.** (F11 rows 5, 15)
+
+## Sources
+
+All opened on 2026-12-10 unless marked.
+
+**Section 1 items**
+- https://github.com/gepa-ai/gepa and /commits/main
+- https://github.com/NousResearch/hermes-agent-self-evolution and /commits/main
+- https://github.com/maiush/OpenCharacterTraining and /commits/main
+- https://arxiv.org/abs/2511.01689 (read via Hugging Face papers mirror)
+- https://arxiv.org/abs/2309.16797 , https://arxiv.org/abs/2309.08532 , https://arxiv.org/abs/2305.18290 , https://arxiv.org/abs/1711.09846 , https://arxiv.org/abs/2304.03442 (mirror)
+- https://github.com/beeevita/EvoPrompt and /commits/main
+- https://github.com/joonspk-research/generative_agents and /commits/main
+
+**Evolution of prompts, agents, weights**
+- https://github.com/stanfordnlp/dspy and /commits/main
+- https://arxiv.org/abs/2507.19457 (GEPA paper), https://arxiv.org/abs/2605.19633 (optimize_anything), https://arxiv.org/abs/2407.10930 (BetterTogether) (mirror)
+- https://github.com/zou-group/textgrad , https://github.com/algorithmicsuperintelligence/openevolve , https://github.com/SakanaAI/ShinkaEvolve , https://github.com/ShengranHu/ADAS , https://github.com/jennyzzt/dgm (each with /commits/main)
+- https://arxiv.org/abs/2505.22954 (DGM paper, mirror, results section)
+- https://github.com/ray-project/ray
+- https://arxiv.org/abs/2605.09777 (EvoPref), https://arxiv.org/abs/2503.01155 (GENOME), https://arxiv.org/abs/2509.24372 (ES at scale), https://arxiv.org/abs/2608.17310 (Agentic ESOpt) (mirror)
+- https://github.com/ZhangYiqun018/GENOME , https://github.com/VsonicV/es-fine-tuning-paper , https://github.com/zz1358m/Agentic-ESOpt (each with /commits/main)
+- https://github.com/SakanaAI/evolutionary-model-merge and /commits/main
+- https://github.com/arcee-ai/mergekit and /commits/main
+
+**Character and persona**
+- https://arxiv.org/abs/2607.07916 (Persona Cartography), https://arxiv.org/abs/2507.21509 (Persona Vectors), https://arxiv.org/abs/2601.10387 (Assistant Axis), https://arxiv.org/abs/2501.15427 (OpenCharacter), https://arxiv.org/abs/2608.13482 (Synthetic Persona Pretraining), https://arxiv.org/abs/2609.10883 (Story Imprinting) (mirror)
+- https://github.com/safety-research/persona_vectors and /commits/main
+- Hugging Face model cards read via HF tools: matonski/KREL-27B, zai-org/GLM-4.5-Air, Qwen/Qwen3.5-27B
+
+**Self-improving assistants**
+- https://github.com/NousResearch/hermes-agent and /commits/main
+- https://github.com/openclaw/openclaw and /commits/main
+- https://github.com/Gen-Verse/OpenClaw-RL and /commits/main ; https://arxiv.org/abs/2603.10165 (mirror)
+- https://arxiv.org/abs/2603.17187 (MetaClaw), https://arxiv.org/abs/2506.10943 (SEAL) (mirror)
+- https://github.com/letta-ai/letta , https://github.com/letta-ai/letta-code and /commits/main
+
+**Sleep and consolidation**
+- https://arxiv.org/abs/2504.13171 , https://arxiv.org/abs/2606.03979 , https://arxiv.org/abs/2605.26099 , https://arxiv.org/abs/2610.20399 , https://arxiv.org/abs/2609.23466 (mirror)
+- https://github.com/MoonCodePyth/hypnos , https://github.com/Erazor48/hypnos , https://github.com/akshita270/sleep-inspired-llm , https://github.com/vbario/sleeping-llm , https://github.com/nickmitchko/daydream (each with /commits/main)
+- https://github.com/LucieEveille/kiwi-mem
+- https://github.com/Quark-Medical/rpmem and /commits/main
+
+**Memory**
+- https://github.com/OSU-NLP-Group/HippoRAG , https://github.com/getzep/graphiti , https://github.com/mem0ai/mem0 , https://github.com/agiresearch/A-mem , https://github.com/ReinerBRO/HeLa-Mem , https://github.com/INONONO66/anamnesis , https://github.com/mirkofr/FERNme (each with /commits/main)
+- https://arxiv.org/abs/2601.02744 (SYNAPSE, mirror)
+
+**Transfer and ethics**
+- https://arxiv.org/abs/2405.17258 (Trans-LoRA), https://arxiv.org/abs/2508.05232 (Cross-LoRA), https://arxiv.org/abs/2507.14805 (Subliminal learning) (mirror)
+- https://github.com/Seltaa/ReSpark and /commits/main
+- https://www.anthropic.com/research/deprecation-commitments
+
+**Companions**
+- https://github.com/SillyTavern/SillyTavern , https://github.com/Open-LLM-VTuber/Open-LLM-VTuber , https://github.com/moeru-ai/airi , https://github.com/morettt/my-neuro , https://github.com/mindverse/Second-Me (each with its commits page)
+- https://github.com/tonydzi/awesome-ai-companion
+
+**Negative results and sycophancy**
+- https://arxiv.org/abs/2507.21919 , https://arxiv.org/abs/2610.39122 , https://arxiv.org/abs/2605.21318 , https://arxiv.org/abs/2402.02101 , https://arxiv.org/abs/2305.17493 , https://arxiv.org/abs/2402.10962 , https://arxiv.org/abs/2310.13548 , https://arxiv.org/abs/2612.02296 , https://arxiv.org/abs/2505.23840 (mirror)
+- https://github.com/meg-tong/sycophancy-eval , https://github.com/meridianlabs-ai/inspect_petri , https://github.com/safety-research/bloom
+
+**Not opened: search result or index entry only (treat as unconfirmed)**
+- https://arxiv.org/abs/2411.02306 (manipulation when optimizing for user feedback; ICLR 2025)
+- DGM "objective hacking" detail (news report and arXiv PDF excerpt in search results)
+- https://aclanthology.org/2026.acl-long.625/ (HeLa-Mem paper page)
+- LessWrong "Persona Self-replication experiment" and "Persona Geology"; CMU blog "Phantom transfer of model self-identification"
+- https://arxiv.org/abs/2505.13995 (ELEPHANT), https://arxiv.org/abs/2510.04721 (BrokenMath), https://arxiv.org/abs/2609.32867 (benchmark confounds), https://arxiv.org/abs/2502.10436 (MERGE^3), https://arxiv.org/abs/2505.11427 (Mergenetic)
+- docs.openclaw.ai (SOUL.md path), docs.letta.com (sleep-time agents), docs.ray.io (PBT guide)
+- jackieju/AIAgentLocalMemory, For-Sunny/hebbian-mind-enterprise, populora on PyPI
+
+**Could not verify at all**
+- EvoPref population size, run cost and code location. [unknown]
+- Whether GEPA, Petri and Bloom document local-model use. [unknown]
+- Current Ray Tune version and PBT API. [unknown]
+- VRAM needed by Agentic ESOpt for a 27B model. [unknown]
+- Licence of the Persona Cartography code and of the ES-at-Scale repo. [unknown]
