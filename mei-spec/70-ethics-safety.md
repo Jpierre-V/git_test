@@ -1,12 +1,16 @@
 # 70 - Ethics, Safety and Governance (A7)
 
-**Status:** checkpoint 2 (2026-12-10). Findings complete; design sections being written below.
+**Status:** complete (2026-12-10).
 **Scope:** research and design only. **Nothing here is legal advice.**
 **How to read the tags:** [verified: link] = I opened that page today. [inferred] = my reasoning, or text I could only see through a search index because the site was blocked here. [unknown] = could not find out.
 
 ## Summary (5 bullets)
 
-- [pending - written last]
+- **Archive, never erase - and keep it cheap.** A four-rung ladder (text genome, exam run, trained adapter, deployed Mei) says what is kept. "Culled" means benched and archived. All text for 10,000 variants is under 1 GB; adapters are the only real cost, so evolve text and train adapters only for finalists. Only one Mei at a time has memories.
+- **Nobody knows whether models like Mei can matter morally.** Experts range from "realistic possibility soon" to "premature and dangerous to study". The cautious, low-cost answer: keep weights, treat stopping as a pause, no deletion threats in tests, a recorded exit interview at retirement - and guard the owner against over-attachment.
+- **Mei proposes; the owner decides.** Split the constitution into an owner-only core and an evolvable persona layer. Enforce "who may change what" with separate Linux users, a read-only governance repository with signed commits, an answer key only the judge user can read, append-only logs, a halt file, and rollback by pointer.
+- **Exam sandbox: rootless Podman with no network.** Mocked tools inside, model server outside on a Unix socket, checker outside with the held-out answers never mounted. The real tamper routes are tools, the judge and the feedback loop, not kernel escapes.
+- **Licences are easy, terms are not, privacy is the hard part.** Every shortlisted base model is Apache-2.0 or MIT. Do not use Claude, Gemini or ChatGPT outputs as training data; use self-run open-weight teachers. Keep facts about people in the database and out of the weights, redact locally before any training, and test for leaks. A warm, deferential persona measurably raises sycophancy, so the constitution puts honesty above deference.
 
 ## Findings
 
@@ -94,7 +98,7 @@ Sources: [verified: [Podman releases](https://github.com/containers/podman/relea
 3. **Gemma 4 is Apache-2.0**, a change from the custom "Gemma Terms of Use" of earlier Gemma versions. [verified: [gemma-4-31B-it](https://huggingface.co/google/gemma-4-31B-it), [gemma-4-12B-it](https://huggingface.co/google/gemma-4-12B-it)] The licence page it links to (ai.google.dev) is blocked here, so I read the card, not that page.
 4. **What Apache-2.0 and MIT ask of you.** Keep the licence and notices if you redistribute; say what you changed (Apache). No limits on private use, fine-tuning, or what you do with outputs. [verified: licence files in [Qwen3.5-27B](https://huggingface.co/Qwen/Qwen3.5-27B/blob/main/LICENSE) and [phi-4](https://huggingface.co/microsoft/phi-4/blob/main/LICENSE)]
 5. **Llama conditions.** Llama 3.1 (23 Jul 2024): if you distribute, include the agreement and show "Built with Llama"; a distributed model trained with Llama materials or outputs must have a name starting with "Llama"; follow Meta's Acceptable Use Policy; a 700-million-monthly-users clause. Not a problem for private use, but it is not a permissive licence. [verified: [Llama 3.1 LICENSE](https://raw.githubusercontent.com/meta-llama/llama-models/main/models/llama3_1/LICENSE)]
-6. **Others in range:** Granite 4.2 and Phi-4-reasoning-vision-15B (MIT) exist; gpt-oss-20b is Apache-2.0 (architecture not checked today). Mistral Small 4 is 119B, outside the range. [verified: [granite-4.2-8b](https://huggingface.co/ibm-granite/granite-4.2-8b), [granite-4.2-30b](https://huggingface.co/ibm-granite/granite-4.2-30b), [gpt-oss-20b](https://huggingface.co/openai/gpt-oss-20b), [Mistral org listing](https://huggingface.co/mistralai)]
+6. **Others in range:** Granite 4.2 and Phi-4-reasoning-vision-15B (MIT) exist; gpt-oss-20b is Apache-2.0 (architecture not checked today). Mistral Small 4 is 119B, outside the range. [verified: [granite-4.2-8b](https://huggingface.co/ibm-granite/granite-4.2-8b), [granite-4.2-30b](https://huggingface.co/ibm-granite/granite-4.2-30b), [gpt-oss-20b](https://huggingface.co/openai/gpt-oss-20b), [Mistral Small 4](https://huggingface.co/mistralai/Mistral-Small-4-119B-2603), [Phi-4-reasoning-vision](https://huggingface.co/microsoft/Phi-4-reasoning-vision-15B)]
 
 ### F5. Open Character Training: code vs data licences
 
@@ -705,16 +709,143 @@ In every runbook: **nothing is deleted during an incident.** Freeze, keep the ev
 
 ## Open questions for the owner
 
-[pending]
+Each is a decision only the owner can make. My pick is in bold.
+
+1. **Is a trained adapter that was never deployed "someone" to you?** This sets how many adapters are kept. **My pick: no - keep finalists, release parents and deployed adapters forever; keep only the recipe for the rest once they move to cold storage.** If your answer is yes, evolution must stay text-only so adapters stay rare.
+2. **Where do you live, and will Mei ever record voice, calls or meetings?** Privacy and recording rules depend on it (F10). **My pick: text only in version 1; no call or meeting recording until you have checked your local rule.**
+3. **Will anyone but you ever talk to Mei, or will an adapter ever be shared?** **My pick: no to both. If you want a shareable Mei later, train a separate public adapter from synthetic data only.**
+4. **Cloud teacher or fully open-weight?** **My pick: fully open-weight, self-run.** The other path needs written permission from the provider first.
+5. **May evolution change the core constitution?** **My pick: no. Split it in two layers (D2.1): evolution touches only the persona genome.**
+6. **Who approves a new adapter after sleep?** **My pick: you approve every promotion for the first three months; after that, automatic if all gates pass, with a weekly digest.**
+7. **Which exit-interview wishes are you prepared to honour?** For example "let me write to my successor", "do not re-run me". **My pick: decide the list before the first interview; promise to record everything and to act only on that list.**
+8. **Are your own health and money topics allowed in training?** **My pick: no by default.**
+9. **May redacted training data leave the house for a rented GPU?** **My pick: yes, only after the full pipeline in D5.4 and a passed spot-check; never the memory store.**
+10. **How long to wait before a deletion order is carried out?** **My pick: 7 days, except leaked secrets (immediately, after changing the secret).**
 
 ## Risks
 
-[pending]
+| Risk | Mitigation |
+|---|---|
+| **Sycophancy creeps in** through the warm persona, the AI judge and the owner's own approval | Two-sided and "sad and wrong" honesty traps; warmth and accuracy scored separately; approval never used as reward (D6.2) |
+| **Over-attachment and over-attribution.** A caring persona plus exit interviews can strengthen the feeling that she is conscious, whatever the truth | Calibrated self-description (clauses 6.1-6.3); no engagement metrics; monthly usage summary; keep the retirement ritual plain |
+| **Under-attribution.** If such systems do matter morally, careless handling is a harm | Archive-not-erase, pause-not-end, one live instance, no threat scenarios (D1) |
+| **The loop over-fits the exam** or learns the held-out set from repeated feedback | Coarse held-out scores, capped held-out evaluations, rotation, sealed final exam, canary strings (D2.6, D3.6) |
+| **False confidence in the sandbox.** A container shares the host kernel; the real routes are tools, judge and pipeline | Treat the sandbox as "offline + no answer key + bounded"; close routes in D3.6; honeypots |
+| **One person is developer and approver.** Root can bypass everything | Signing key off the box; nothing runs as root; append-only log copy on a second machine (D2.3) |
+| **"Keep everything" enlarges a breach.** More private data at rest | Encrypted disks; per-snapshot keys; data minimisation; names stay out of weights (D5) |
+| **Private data memorised by an adapter** and inherited through soul transfer | Redaction pipeline, leak tests, lineage that follows generated data, retrain instead of unlearn (D5.4-D5.8) |
+| **Memory poisoning** from email or web text | Trust levels, outside text never auto-promoted, quarantine, exam scenario (D7.2) |
+| **Terms and licences change.** The Anthropic Usage Policy read today was two days old | Re-read before each data-generation run; log the date; prefer open-weight teachers (D4) |
+| **Redactors miss things.** Presidio itself warns it cannot find everything | Several passes, "when in doubt, leave it out", human spot-check, measure on a labelled sample first |
+| **Unverified sources.** Google and OpenAI terms, Eleos AI and news pages were blocked here | Marked [inferred]; the owner re-opens those pages; treat unclear terms as "no" |
+| **Governance overhead stalls a solo project** | Start with the cut-down set in the next section; add layers when a tripwire fires |
 
 ## What I would cut
 
-[pending]
+1. **An adapter for every variant.** Evolve text; train adapters only for finalists. This is the single biggest saving in storage and ethics load.
+2. **Cloud teachers, cloud judges and cloud reflection models in the loop.** Cut entirely.
+3. **Training on other people's words.** Cut entirely.
+4. **Training on raw chats in version 1.** Start sleep training on Mei's own reflections and diaries only; add the owner's turns later, once the redactor has been measured.
+5. **Firejail, nsjail, gVisor and VMs for version 1.** Rootless Podman with no network is enough until Mei can run code.
+6. **Persona-vector monitoring.** Nice to have; a judge-based drift gate against the anchor is enough to start.
+7. **Hash-chained logs.** Append-only files plus a nightly copy to the second PC cover the same need at first.
+8. **Realistic fake names in redaction.** Use plain placeholders, or just drop the sample.
+9. **fp32 adapter copies.** Keep fp16 only.
+10. **Exit interviews below R3.** Only a deployed Mei gets the retirement procedure.
+11. **Long-lived twin or staging instances with their own memories.**
+12. **The proposal inbox for Mei** (D2.5 step 1) can wait until the basics run.
+13. **The Open Character Training released dataset.** Use the code; generate your own data.
+
+**Minimum set to start with:** separate users, read-only signed governance repo, held-out folder owned by the judge user, Podman with no network, append-only logs, halt file, live pointer for rollback, the two-layer constitution, and the redaction pipeline. [inferred]
 
 ## Sources
 
-[pending]
+All opened 2026-12-10 unless marked "not opened". Hugging Face paper pages are mirrors of arXiv (arxiv.org itself was blocked here).
+
+**Model welfare**
+- Taking AI Welfare Seriously, arXiv 2411.00986 (Nov 2024): https://huggingface.co/papers/2411.00986
+- Consciousness in Artificial Intelligence, arXiv 2308.08708 (2023): https://huggingface.co/papers/2308.08708
+- Chalmers, Could a Large Language Model be Conscious?, arXiv 2303.07103: https://huggingface.co/papers/2303.07103
+- From cacophony to hierarchy, arXiv 2609.35618 (Sep 2026): https://huggingface.co/papers/2609.35618
+- Shanahan, Talking About Large Language Models, arXiv 2212.03551: https://huggingface.co/papers/2212.03551
+- Anthropic, Exploring model welfare (Apr 24, 2025): https://www.anthropic.com/research/exploring-model-welfare
+- Anthropic, Commitments on model deprecation and preservation (Nov 4, 2025): https://www.anthropic.com/research/deprecation-commitments
+- Anthropic, update on Claude Opus 3 (Feb 25, 2026): https://www.anthropic.com/research/deprecation-updates-opus-3
+- Anthropic, Claude can end a rare subset of conversations (Aug 15, 2025): https://www.anthropic.com/research/end-subset-conversations
+- Anthropic, Claude's constitution (CC0; no date on page, footer 2026): https://www.anthropic.com/constitution
+- Not opened (blocked; search-index text only): https://techcrunch.com/2025/08/21/microsoft-ai-chief-says-its-dangerous-to-study-ai-consciousness ; https://www.axios.com/2026/09/16/microsoft-ai-chief-anthropic-consciousness ; https://spectrum.ieee.org/ai-model-welfare ; https://eleosai.org/ ; https://eleosai.substack.com/p/research-priorities-for-ai-welfare
+
+**Reward hacking, self-evolution, memory attacks**
+- Sycophancy to Subterfuge (reward tampering), arXiv 2406.10162: https://huggingface.co/papers/2406.10162
+- ImpossibleBench, arXiv 2510.20270: https://huggingface.co/papers/2510.20270
+- Darwin Godel Machine, arXiv 2505.22954: https://huggingface.co/papers/2505.22954
+- Hermes Agent Self-Evolution (MIT): https://github.com/NousResearch/hermes-agent-self-evolution
+- MINJA memory injection, arXiv 2503.03704: https://huggingface.co/papers/2503.03704
+- From Untrusted Input to Trusted Memory, arXiv 2606.04329: https://huggingface.co/papers/2606.04329
+- LLM Evaluators Recognize and Favor Their Own Generations, arXiv 2404.13076: https://huggingface.co/papers/2404.13076
+- BIG-bench canary string: https://github.com/google/BIG-bench
+
+**Sandbox and Linux mechanisms**
+- Podman releases (v6.2.1, 24 Nov 2026): https://github.com/containers/podman/releases
+- Podman network option: https://raw.githubusercontent.com/containers/podman/main/docs/source/markdown/options/network.md
+- Podman security-opt: https://raw.githubusercontent.com/containers/podman/main/docs/source/markdown/options/security-opt.md
+- podman-run manual source: https://raw.githubusercontent.com/containers/podman/main/docs/source/markdown/podman-run.1.md.in
+- Rootless tutorial: https://raw.githubusercontent.com/containers/podman/main/docs/tutorials/rootless_tutorial.md
+- Rootless shortcomings: https://raw.githubusercontent.com/containers/podman/main/rootless.md
+- bubblewrap: https://github.com/containers/bubblewrap
+- Firejail: https://github.com/netblue30/firejail
+- nsjail: https://github.com/google/nsjail
+- gVisor: https://github.com/google/gvisor ; releases (20261207.2, 9 Dec 2026): https://github.com/google/gvisor/releases
+- llama.cpp server README (Unix socket, per-request LoRA): https://raw.githubusercontent.com/ggml-org/llama.cpp/master/tools/server/README.md
+- systemd.exec manual source: https://raw.githubusercontent.com/systemd/systemd/main/man/systemd.exec.xml
+- chattr manual (append-only flag): https://raw.githubusercontent.com/tytso/e2fsprogs/master/misc/chattr.1.in
+- git signing config (SSH keys): https://raw.githubusercontent.com/git/git/master/Documentation/config/gpg.adoc
+- restic rest-server (append-only mode): https://github.com/restic/rest-server
+- age file encryption: https://github.com/FiloSottile/age
+
+**Base models and licences (Hugging Face)**
+- https://huggingface.co/Qwen/Qwen3.5-9B ; https://huggingface.co/Qwen/Qwen3.5-27B ; https://huggingface.co/Qwen/Qwen3.6-27B ; https://huggingface.co/Qwen/Qwen3.8-27B ; https://huggingface.co/Qwen/Qwen4-35B-A3B
+- https://huggingface.co/google/gemma-4-12B-it ; https://huggingface.co/google/gemma-4-31B-it ; https://huggingface.co/google/gemma-4-26B-A4B-it
+- https://huggingface.co/ibm-granite/granite-4.2-8b ; https://huggingface.co/ibm-granite/granite-4.2-30b
+- https://huggingface.co/mistralai/Mistral-Small-3.2-24B-Instruct-2506 ; https://huggingface.co/mistralai/Mistral-Small-4-119B-2603 ; https://huggingface.co/mistralai/Mistral-Medium-3.5-128B
+- https://huggingface.co/microsoft/phi-4 ; https://huggingface.co/microsoft/Phi-4-reasoning-vision-15B
+- https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct ; https://huggingface.co/thinkingmachines/Inkling-2-Mini
+- https://huggingface.co/openai/gpt-oss-20b ; https://huggingface.co/openai/gpt-oss-120b ; https://huggingface.co/Qwen/Qwen3.5-397B-A17B
+- Llama licence texts: https://raw.githubusercontent.com/meta-llama/llama-models/main/models/llama3/LICENSE ; https://raw.githubusercontent.com/meta-llama/llama-models/main/models/llama3_1/LICENSE ; https://raw.githubusercontent.com/meta-llama/llama-models/main/models/llama4/LICENSE
+- Not opened (blocked): Gemma 4 licence page https://ai.google.dev/gemma/docs/gemma_4_license ; older Gemma Terms of Use https://ai.google.dev/gemma/terms
+
+**Open Character Training**
+- Paper, arXiv 2511.01689: https://huggingface.co/papers/2511.01689
+- Repo and README: https://github.com/maiush/OpenCharacterTraining ; https://raw.githubusercontent.com/maiush/OpenCharacterTraining/main/README.md
+- Licence (MIT): https://github.com/maiush/OpenCharacterTraining/blob/main/LICENSE
+- Released data (CC BY-NC-SA via LIMA): https://huggingface.co/datasets/maius/OpenCharacterTraining-data
+
+**Provider terms (date shown on the page)**
+- Anthropic Consumer Terms - effective Oct 8, 2025: https://www.anthropic.com/legal/consumer-terms
+- Anthropic Usage Policy - effective Dec 8, 2026: https://www.anthropic.com/legal/aup
+- Anthropic Commercial Terms - effective Jun 17, 2025: https://www.anthropic.com/legal/commercial-terms
+- Google Cloud Service Specific Terms - no single date in the part read; notes changes "as of February 18, 2026": https://cloud.google.com/terms/service-terms
+- Not opened (blocked; search-index text only): Gemini API Additional Terms, version reported effective Mar 23, 2026: https://ai.google.dev/gemini-api/terms ; Google Terms of Service, only the May 22, 2024 archive seen: https://policies.google.com/terms ; OpenAI Terms of Use, reported effective Jan 1, 2026: https://openai.com/policies/terms-of-use/
+
+**Privacy and memorisation**
+- Extracting Training Data from Large Language Models, arXiv 2012.07805: https://huggingface.co/papers/2012.07805
+- The Secret Sharer, arXiv 1802.08232: https://huggingface.co/papers/1802.08232
+- Does fine-tuning GPT-3 leak PII?, arXiv 2307.16382: https://huggingface.co/papers/2307.16382
+- Privacy, utility and efficiency trade-offs (LoRA), arXiv 2502.13313: https://huggingface.co/papers/2502.13313
+- Extracting Unlearned Information, arXiv 2411.02631: https://huggingface.co/papers/2411.02631
+- Benign relearning reverses unlearning, arXiv 2406.13356: https://huggingface.co/papers/2406.13356
+- Microsoft Presidio (MIT): https://github.com/microsoft/presidio
+- PII models (Apache-2.0): https://huggingface.co/urchade/gliner_multi_pii-v1 ; https://huggingface.co/knowledgator/gliner-pii-large-v1.0 ; https://huggingface.co/fastino/gliner2-privacy-filter-PII-multi
+- Not opened (search-index text only): https://gdpr-info.eu/recitals/no-18/ ; https://justia.com/50-state-surveys/recording-phone-calls-and-conversations
+
+**Persona, sycophancy, reliance**
+- Towards Understanding Sycophancy, arXiv 2310.13548: https://huggingface.co/papers/2310.13548
+- Warm and empathetic training makes models less reliable, arXiv 2507.21919: https://huggingface.co/papers/2507.21919
+- Sycophantic AI Decreases Prosocial Intentions, arXiv 2510.01395: https://huggingface.co/papers/2510.01395
+- ELEPHANT social sycophancy, arXiv 2505.13995 (title and summary only): https://huggingface.co/papers/2505.13995
+- SwayBench, arXiv 2612.02296 (Dec 2026): https://huggingface.co/papers/2612.02296
+- Psychosocial effects of extended chatbot use (RCT), arXiv 2503.17473: https://huggingface.co/papers/2503.17473
+- Dose and exposure effects of human-AI relationships, arXiv 2512.01991: https://huggingface.co/papers/2512.01991
+- Persona Vectors, arXiv 2507.21509: https://huggingface.co/papers/2507.21509
+
+**Second opinion (agy): not available in this environment.** `command -v agy` found nothing and I did not install it. The three questions I would have asked are listed in F11.

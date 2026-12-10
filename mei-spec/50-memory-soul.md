@@ -1,6 +1,6 @@
 # 50 - Memory and Soul (A5)
 
-**Status:** complete draft, 2026-12-10. Research and design only. No code was written, no weights downloaded.
+**Status:** complete, 2026-12-10. Research and design only. No code was written, no weights downloaded.
 
 **How to read the tags**
 - `[verified: link]` = I opened that page today (2026-12-10) and the claim is on it.
@@ -73,7 +73,7 @@ Sources for Table B: Mem0 Ollama doc [verified: [link](https://raw.githubusercon
 **What this means**
 1. Strengthen-on-co-recall with decay is not in any mainstream framework I could open. It exists in small or unreleased research projects.
 2. The frameworks churn. Letta moved its source to a new repo and retired its V1 server; Kuzu (an embedded graph DB that Graphiti once could use) was archived on Oct 10, 2025 [verified: [link](https://github.com/kuzudb/kuzu)]; Graphiti is at a release candidate. A soul meant to outlive base models should not depend on any of them.
-3. A neutral 2026 evaluation found "no single substrate consistently dominates" across memory designs, and that "excessive retrieval can harm sequential decision-making" [verified: [link](https://arxiv.org/abs/2608.15008)]. So the graph must earn its place by measurement (see D3.7).
+3. A neutral 2026 evaluation found "no single substrate consistently dominates" across memory designs, and that "excessive retrieval can harm sequential decision-making" [verified: [link](https://arxiv.org/abs/2608.15008)]. So the graph must earn its place by measurement (see D3.8).
 
 ### F2. Scoring ideas to borrow
 
@@ -305,7 +305,7 @@ Sources for Table B: Mem0 Ollama doc [verified: [link](https://raw.githubusercon
 
 *Hebbian learning* = "things that fire together wire together": a link gets stronger each time both ends are active together.
 
-All numbers below are **starting guesses** to tune with the ablation in D3.7.
+All numbers below are **starting guesses** to tune with the ablation in D3.8.
 
 #### D3.1 Co-recall credit
 
@@ -338,7 +338,7 @@ Store `w` and `t_last` (time of last reinforcement). Whenever the link is read:
 `w_now = w x 2^(-(now - t_last) / h_w)`  with half-life `h_w = 60 days`.
 
 - Nothing has to run every night for decay; it is computed on read.
-- Steady state if a pair is co-used every D days: `w* = eta / (1 - 0.9 x 2^(-D/60))`. Daily gives 0.91, weekly 0.59, monthly 0.28 [inferred, arithmetic].
+- Steady state if a pair is co-used every D days with full credit each time: `w* = eta / (1 - 0.9 x 2^(-D/60))`. Daily gives 0.91, weekly 0.59, monthly 0.28 [inferred, arithmetic].
 
 #### D3.4 Pruning and limits (run during sleep)
 
@@ -907,16 +907,155 @@ That gives a working, backed-up, provenance-aware memory with no graph. Everythi
 
 ## Open questions for the owner
 
-(pending)
+Each has my recommended pick. Only the owner can decide these.
+
+1. **Which machine is always on, and so holds the soul?**
+   - Pick: the RTX 3070 PC, on Linux, running 24/7. The V100 box is loud and power-hungry and should be free to sleep or train.
+2. **Will Mei read other people's text in version 1 (email, web pages, shared documents, group chats)?**
+   - Pick: no for the first weeks. Owner chat and the owner's own calendar only. Turn on third-party sources only after quarantine and the lineage rule (D8) are built and tested.
+3. **If you ask Mei to truly forget something that was already trained into an adapter, what happens to older versions that contain it?**
+   - Pick: "seal and retrain". The current version is retrained without it; older versions holding it are encrypted with a key only you keep, never run again, but not destroyed. This keeps the archive-don't-delete rule and still honours the request. A7 should confirm.
+4. **Is an off-site backup in an encrypted cloud bucket acceptable, or physical drives only?**
+   - Pick: encrypted bucket (restic encrypts before upload) plus one USB drive at home. A drive at a second address is the alternative if no cloud is wanted.
+5. **Will you approve each training export?**
+   - Pick: yes for the first 3 months, from a phone-sized report (counts, 10 random samples, anything unusual). Then move to weekly review if nothing bad was found.
+6. **Can anyone besides you talk to Mei?**
+   - Pick: no. Single authenticated owner channel. Anything else arrives as tier 4.
+7. **Do bulk documents and web clippings go into her memory?**
+   - Pick: no. A separate "library" index with no link learning and no path to training (D4).
+8. **English only, or several languages?**
+   - Pick: keep the multilingual model (Qwen3-Embedding-0.6B) either way; the cost is small.
+9. **How long may raw third-party text be kept?**
+   - Pick: 90 days in quarantine, then deleted unless pinned. A7 should confirm.
+
+### Second opinion (agy): not available in this environment
+
+`command -v agy` returned nothing on 2026-12-10. I did not try to install it. Questions to run later:
+
+1. "For a single-user assistant memory of 10k-1M records, does a usage-learned (Hebbian co-recall) link graph with 2-hop spreading activation measurably beat hybrid dense + BM25 + reranker retrieval? What published ablations exist, and which failure modes dominate?"
+2. "An agent writes its own reflections about web pages and emails, then is LoRA fine-tuned nightly on its reflections. Is 'trust = minimum over the lineage, plus session taint' enough to keep injected text out of the training set? What attack gets around it?"
+3. "A memory must be hard-deleted after it was used in a LoRA fine-tune. Is retraining from the last clean adapter sufficient? How should older archived adapters, and synthetic 'old model teaches new model' datasets generated by an affected adapter, be handled?"
+
+---
 
 ## Risks
 
-(pending)
+| # | Risk | Mitigation |
+|---|---|---|
+| 1 | **Poisoned memory reaches the weights** through sleep training | Lineage rule, quarantine, allow-list, 7-day cooling-off, owner-approved exports, canaries, version rollback (D8) |
+| 2 | **The link graph adds complexity and no benefit.** Neutral evidence says no memory design wins everywhere (F1) | Ships off by default. Ablation gate with a shuffled-weights control (D3.8). Logs are kept so it can be retested |
+| 3 | **Feedback loops and hubs** distort recall over months | Credit on use only, exploration slot, fan effect, top-K, weight budget, hub report (D3.7) |
+| 4 | **Key loss = soul loss.** Everything is encrypted | Three secrets in a password manager and on paper off-site; the restore drill uses the paper copy (D7.6, D7.7) |
+| 5 | **Backups that do not restore** | Quarterly drill from the off-site copy; weekly `restic check`; yearly new-base rehearsal |
+| 6 | **Hard delete is incomplete.** Text survives in backups, git history, old adapters or generated data | Tombstone lists descendants, exports and versions; `restic rewrite` + `prune` on both repositories; seal-and-retrain; keep third-party raw text out of git entirely |
+| 7 | **False memories.** The LLM extracts a wrong "fact" during sleep and it gets reinforced | Facts carry confidence and `derived_from` evidence; contradictions go to an ask-the-owner list; daily digest with one-tap reject |
+| 8 | **Self-reported "used" signal is unreliable**, so link learning learns noise | Cross-check with reply-to-memory similarity; fall back to low "shown" credit; the shuffled control exposes it |
+| 9 | **Datamarking may not work on an 8B-32B model** (tested only on GPT-family models) | A4 tests it on the chosen base. Until then rely on structural controls: no raw tier 4 in context, confirmation for risky actions |
+| 10 | **Tool rot.** `sqlite-vec` is pre-v1 with no commits since May 2026; LanceDB ships betas daily; Kuzu was archived | Vector index is derived data and swappable; pinned versions in `ops/TOOLCHAIN.md`; NumPy fallback; code bundles inside the archive |
+| 11 | **Embedding model churn** breaks recall quality silently | Embedding spaces recorded per vector; side-by-side rebuild; golden recall set as the gate (D5) |
+| 12 | **Single always-on box fails** | Nightly cold standby copy on the V100 box; front-end inbox replays writes (D9) |
+| 13 | **Owner-channel authentication is weak**, so an outsider gets tier-1 trust | Per-device tokens over the private network only; tier 1 requires that channel; write-time check forces instruction-like text to tier 4 |
+| 14 | **Private data about other people** accumulates in memory | `third_party_pii` tag blocks training and export; quarantine retention; A7 sets the policy |
+| 15 | **Old versions cannot be run later** because the base model or inference stack is gone (the V100's software support is already shrinking) | GGUF fossils for milestones with the llama.cpp commit; local copy of current and previous base weights; canonical text suffices without them (D7.8) |
+| 16 | **My numbers are guesses.** Every parameter in D3 and several thresholds in D6-D8 are untested | All live in `config/memory-params.yaml` and `trust-policy.yaml`, labelled as starting guesses; tune on the golden set |
+
+---
 
 ## What I would cut
 
-(pending)
+In order: drop the first item first if time is short.
+
+1. **The Hebbian link graph and spreading activation.** Wait until the ablation (D3.8) shows it beats vector + keyword search on the owner's own queries. Keep only the cheap part now: logging recall events and which memories were used. Without that log the graph can never be trained or tested later.
+2. **Anything for 10M memories.** Not realistic for one person (D4). Design for 100k, check that 1M works on paper, stop there.
+3. **A graph database** (Neo4j, Kuzu, FalkorDB). SQLite edge tables are enough.
+4. **An entity knowledge graph built by an LLM** (HippoRAG or Graphiti style). Costly on every write with local models, and small models produce broken JSON (F1). Revisit as an ablation arm later.
+5. **Full Personalized PageRank.** Two hops capture most of it (D3.5).
+6. **The reranker model.** Add only if measured recall needs it.
+7. **Qdrant, LanceDB, pgvector.** Not needed below about 300k memories.
+8. **Lateral inhibition, spaced-repetition link stability, per-record encryption keys.** Refinements with no evidence yet.
+9. **Image and audio embeddings.** Text only for now.
+10. **Live replication between machines.** A nightly standby copy is enough.
+
+**Do not cut, even in the weekend version**
+- Provenance and trust tier on every record from the first write.
+- The append-only journal and the `mei-soul/` layout.
+- Encrypted backups to a second disk.
+- Recall-event logging.
+- The single audited `export-for-training` door before the first sleep fine-tune.
+
+---
 
 ## Sources
 
-(pending)
+All opened 2026-12-10. arXiv items were read through the Hugging Face papers mirror (`https://huggingface.co/papers/<id>`) because `arxiv.org` was unreachable from this session.
+
+**Memory systems**
+- Letta: https://github.com/letta-ai/letta , https://github.com/letta-ai/letta/commits/main/ , https://github.com/letta-ai/letta-code
+- Mem0: https://github.com/mem0ai/mem0 , https://github.com/mem0ai/mem0/commits/main/ , https://github.com/mem0ai/mem0/releases , https://raw.githubusercontent.com/mem0ai/mem0/main/docs/open-source/overview.mdx , https://raw.githubusercontent.com/mem0ai/mem0/main/docs/components/llms/models/ollama.mdx
+- A-MEM: https://github.com/agiresearch/A-mem , https://github.com/agiresearch/A-mem/commits/main/ , https://raw.githubusercontent.com/agiresearch/A-mem/main/agentic_memory/memory_system.py , https://arxiv.org/abs/2502.12110
+- HippoRAG / HippoRAG 2: https://github.com/OSU-NLP-Group/HippoRAG , https://github.com/OSU-NLP-Group/HippoRAG/commits/main/ , https://raw.githubusercontent.com/OSU-NLP-Group/HippoRAG/main/src/hipporag/utils/config_utils.py , https://arxiv.org/abs/2502.14802 , https://arxiv.org/abs/2405.14831
+- Graphiti / Zep: https://github.com/getzep/graphiti , https://github.com/getzep/graphiti/commits/main/ , https://raw.githubusercontent.com/getzep/graphiti/main/README.md , https://raw.githubusercontent.com/getzep/graphiti/main/graphiti_core/edges.py , https://arxiv.org/abs/2501.13956
+- Cognee: https://github.com/topoteretes/cognee
+- MemOS: https://github.com/MemTensor/MemOS
+- LangMem: https://github.com/langchain-ai/langmem
+- Open Character Training: https://github.com/maiush/OpenCharacterTraining
+
+**Retrieval, scoring and evaluation papers**
+- Generative Agents: https://arxiv.org/abs/2304.03442
+- SYNAPSE: https://arxiv.org/abs/2601.02744
+- MemoryBank: https://arxiv.org/abs/2305.10250
+- SuperLocalMemory V3.3: https://arxiv.org/abs/2604.04514
+- Harness the Memory (substrate evaluation): https://arxiv.org/abs/2608.15008
+- Memory in the LLM Era (unified comparison): https://arxiv.org/abs/2604.01707
+- LongMemEval: https://arxiv.org/abs/2410.10813
+
+**Storage and indexes**
+- SQLite mirror: https://github.com/sqlite/sqlite
+- sqlite-vec: https://github.com/asg017/sqlite-vec , https://github.com/asg017/sqlite-vec/releases , https://github.com/asg017/sqlite-vec/commits/main/
+- LanceDB / Lance: https://github.com/lancedb/lancedb , https://github.com/lancedb/lancedb/releases , https://github.com/lancedb/lance
+- Qdrant: https://github.com/qdrant/qdrant , https://github.com/qdrant/qdrant/releases
+- pgvector: https://github.com/pgvector/pgvector , https://github.com/pgvector/pgvector/blob/master/LICENSE
+- Kuzu (archived): https://github.com/kuzudb/kuzu
+- Neo4j: https://github.com/neo4j/neo4j
+- Faiss index guidelines: https://github.com/facebookresearch/faiss/wiki/Guidelines-to-choose-an-index
+
+**Embedding models**
+- https://huggingface.co/Qwen/Qwen3-Embedding-0.6B
+- https://huggingface.co/Qwen/Qwen3-Embedding-4B
+- https://huggingface.co/Qwen/Qwen3-Reranker-0.6B
+- https://huggingface.co/google/embeddinggemma-2
+- https://huggingface.co/BAAI/bge-m3
+- https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2
+- https://huggingface.co/nomic-ai/nomic-embed-text-v1.5
+- Text Embeddings Inference: https://github.com/huggingface/text-embeddings-inference
+
+**Poisoning, injection, unlearning**
+- AgentPoison: https://arxiv.org/abs/2407.12784
+- PoisonedRAG: https://arxiv.org/abs/2402.07867
+- MINJA: https://arxiv.org/abs/2503.03704
+- Memory Poisoning Attack and Defense: https://arxiv.org/abs/2601.05504
+- Zombie Agents (abstract only; full text not available on the mirror): https://arxiv.org/abs/2602.15654
+- MemoryGraft: https://arxiv.org/abs/2512.16962
+- From Untrusted Input to Trusted Memory: https://arxiv.org/abs/2606.04329
+- Poisoning needs a near-constant number of samples: https://arxiv.org/abs/2510.07192
+- Spotlighting: https://arxiv.org/abs/2403.14720
+- CaMeL: https://arxiv.org/abs/2503.18813
+- DREAM memory repair: https://arxiv.org/abs/2610.13267
+- Machine Unlearning Doesn't Do What You Think: https://arxiv.org/abs/2412.06966
+- Do Unlearning Methods Remove Information from Language Model Weights?: https://arxiv.org/abs/2410.08827
+
+**Backup, encryption, network**
+- restic: https://github.com/restic/restic , https://github.com/restic/restic/releases , https://raw.githubusercontent.com/restic/restic/master/doc/045_working_with_repos.rst
+- age: https://github.com/FiloSottile/age , https://github.com/FiloSottile/age/releases
+- SQLCipher: https://github.com/sqlcipher/sqlcipher
+- Tailscale: https://github.com/tailscale/tailscale
+- Headscale: https://github.com/juanfont/headscale
+
+**Could not verify (do not rely on these)**
+- `hebbmem`, `Alaya`, and the HeLa-Mem paper (ACL 2026): seen in search results only; their pages would not open.
+- Live MTEB leaderboard standing of the embedding models: not reachable. Scores quoted are from the model cards.
+- Letta's current local-model support and internals; Mem0's local embedder setup; Graphiti's exact LLM call count per write: official docs sites were blocked.
+- Qdrant's quantisation details beyond its README; SQLite FTS5 details; LUKS, WireGuard, git signing and history-rewrite procedures; the origin of the 3-2-1 rule: stated from memory, not opened today.
+- Release years for Mem0, LanceDB, Qdrant and age: the release pages show day and month only; 2026 is inferred from commit dates.
+- Embedding throughput on the RTX 3070, flat-search latency, and every parameter marked "starting guess": untested.
+- Cloud storage prices: not checked.
