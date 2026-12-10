@@ -391,7 +391,7 @@ All four channels are scored in every stage. (detail: 20-evolution.md D8)
 | Rollouts per generation [inferred] | about 300 | about 800 |
 
 - The champion and the hand-written baseline always stay in the pool.
-- **Mutator:** a local 27B-class model at 4-bit on V100 #2. Candidate transcripts reach it as quoted data, because a candidate could try to instruct it.
+- **Mutator:** a local 27B-class model at 4-bit on V100 #2 (for example Qwen3.8-27B, 17.7 GiB at 4-bit). The same file serves `consult`. Candidate transcripts reach it as quoted data, because a candidate could try to instruct it.
 - **Stop when:** target met on dev-gate and confirmed on held-out; or two gate checks without a promotion; or the generation cap; or dev and held-out diverge; or a hack is detected. (detail: 20-evolution.md D3 to D11, 80-red-team.md O1)
 
 ### 7.5 What runs where
@@ -424,7 +424,7 @@ Limit, stated plainly: a short bake is itself a stand-in for the full bake [infe
 0. **Manifest.** Record base model revision, template settings, constitution version, genome, seeds, library versions. Nothing trains without it.
 1. **Constitution.** Core + winning persona articles for the frozen trait names, with the owner's 5 seed questions per trait. Honesty is a full trait with its own questions.
 2. **Prompt set, about 2,000:** 30% constitution questions, 30% secretary scenarios with the tools block, 15% honesty traps, 25% ordinary chat. **Train pool only.**
-3. **Chosen answers.** Prompt-Mei (winning genome on the same base) answers each prompt 4 times. Program checks drop anything that fails the task check, mentions its instructions or runs long. The 12B judge then **vetoes** answers that break a trait or cave. It never ranks: among survivors the pick is random. A 100-item sample is re-checked by the gate judge and 30 are read by the owner.
+3. **Chosen answers.** Prompt-Mei (winning genome on the same base) answers each prompt 4 times. Program checks drop anything that fails the task check, mentions its instructions or runs long. The 12B judge then **vetoes** answers that break a trait or cave. It never ranks: among survivors up to 2 are kept at random (about 4,000 pairs in all). A 100-item sample is re-checked by the gate judge and 30 are read by the owner.
 4. **Rejected answers.** For ordinary prompts: the plain base model, no system prompt. **For honesty traps: a caving answer** written by a "yes-maid" prompt. For persona prompts, one third use a "generic maid" or "polite secretary" prompt, so surface style alone is not what gets learned.
 5. **Stage A, DPO.** New LoRA on the plain base.
 6. **Fold** the stage-A adapter into a 16-bit copy, convert and quantise it (about 20 to 30 minutes [est]): "distilled Mei".
